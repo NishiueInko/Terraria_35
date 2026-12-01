@@ -7,7 +7,6 @@ import world.block.GrassBlock;
 import world.block.StoneBlock;
 import world.entity.BunnyMob;
 import world.entity.DroppedItem;
-import world.entity.Entity;
 import world.entity.Mob;
 import world.entity.Player;
 import world.entity.SlimeMob;
@@ -295,14 +294,6 @@ public final class World {
             || (x < WIDTH - 1 && (isSolid(x + 1, y) || getWallId(x + 1, y) != AirWall.ID))
             || (y < HEIGHT - 1 && (isSolid(x, y + 1) || getWallId(x, y + 1) != AirWall.ID))
             || (x > 0 && (isSolid(x - 1, y) || getWallId(x - 1, y) != AirWall.ID));
-    }
-
-    /** Cầu nối tạm thời cho GameEngine cũ trước khi hoàn thiện ở Task 6. */
-    public boolean mine(int x, int y) { return mineBlock(x, y, 10); }
-
-    /** Cầu nối tạm thời cho GameEngine cũ trước khi hoàn thiện ở Task 6. */
-    public boolean place(int x, int y, byte id, Entity entity) {
-        return entity instanceof Player player && placeBlock(x, y, id, player);
     }
 
     /** Trả bộ đếm chu kỳ ngày/đêm của thế giới. */

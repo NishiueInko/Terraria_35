@@ -4,7 +4,6 @@ import client.InputHandler;
 import java.awt.event.KeyEvent;
 import world.Lootable;
 import world.World;
-import world.block.GrassBlock;
 
 /** Người chơi kế thừa LivingEntity, sở hữu Hotbar 9 ô đếm số lượng và cơ chế hồi sinh. */
 public final class Player extends LivingEntity {
@@ -61,6 +60,7 @@ public final class Player extends LivingEntity {
             || input.down(KeyEvent.VK_UP))) {
             vy = -JUMP_SPEED;
         }
+        selectSlot(input.selectedSlot());
         moveAndCollide(world);
         walkTicks = onGround && vx != 0 ? (walkTicks + 1) % 56 : 0;
         if (swingTicks > 0) {
@@ -134,13 +134,6 @@ public final class Player extends LivingEntity {
         swingTicks = SWING_TICKS;
     }
 
-    /** Bắt đầu vung tay nếu chu kỳ hiện tại đã kết thúc. */
-    public void swing() {
-        if (swingTicks == 0) {
-            swingTicks = SWING_TICKS;
-        }
-    }
-
     /** Chọn chỉ số ô hotbar hợp lệ trong đoạn 0..8. */
     public void selectSlot(int slot) {
         if (slot >= 0 && slot < HOTBAR_SIZE) {
@@ -169,7 +162,4 @@ public final class Player extends LivingEntity {
     public int swingFrame() {
         return swingTicks > 0 ? (SWING_TICKS - swingTicks) / SWING_FRAME_TICKS : -1;
     }
-
-    /** Cầu nối tạm thời cho GameEngine/WorldRenderer cũ cho tới khi nối hoàn chỉnh ở Task 6. */
-    public byte selectedBlock() { return GrassBlock.ID; }
 }

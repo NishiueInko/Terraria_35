@@ -7,7 +7,6 @@ import java.awt.event.KeyListener;
 import java.awt.event.MouseAdapter;
 import java.awt.event.MouseEvent;
 import java.util.Arrays;
-import world.block.GrassBlock;
 
 /** Chuyển sự kiện AWT trên EDT thành ảnh chụp trạng thái cho game loop. */
 public final class InputHandler extends MouseAdapter implements KeyListener, FocusListener {
@@ -15,22 +14,21 @@ public final class InputHandler extends MouseAdapter implements KeyListener, Foc
     private static final int KEY_COUNT = 256;
 
     private final boolean[] keys = new boolean[KEY_COUNT];
-    private int mouseX = -1, mouseY = -1;
-    private boolean left, right, leftPressed, rightPressed;
-    private byte selected = GrassBlock.ID;
+    private int mouseX = -1, mouseY = -1, selectedSlot;
+    private boolean left, leftPressed;
 
     /** Tạo vùng lưu trạng thái độc lập cho mỗi cửa sổ. */
     public InputHandler() {}
 
-    /** Ghi trạng thái phím và giữ lựa chọn kể cả khi nhấn rồi thả giữa hai tick. */
+    /** Ghi trạng thái phím và chọn ô hotbar 0..8 qua phím số 1..9. */
     @Override
     public synchronized void keyPressed(KeyEvent event) {
         int code = event.getKeyCode();
         if (code >= 0 && code < keys.length) {
             keys[code] = true;
         }
-        if (code >= KeyEvent.VK_1 && code <= KeyEvent.VK_3) {
-            selected = (byte) (code - KeyEvent.VK_0);
+        if (code >= KeyEvent.VK_1 && code <= KeyEvent.VK_9) {
+            selectedSlot = code - KeyEvent.VK_1;
         }
     }
 
@@ -47,27 +45,22 @@ public final class InputHandler extends MouseAdapter implements KeyListener, Foc
     @Override
     public void keyTyped(KeyEvent event) {}
 
-    /** Cập nhật cả cờ giữ và xung nhấn để giữ được các lượt bấm nhanh. */
+    /** Cập nhật cờ giữ và xung nhấn chuột trái để không bỏ sót lượt bấm nhanh. */
     @Override
     public synchronized void mousePressed(MouseEvent event) {
         mouseMoved(event);
         if (event.getButton() == MouseEvent.BUTTON1) {
             left = true;
             leftPressed = true;
-        } else if (event.getButton() == MouseEvent.BUTTON3) {
-            right = true;
-            rightPressed = true;
         }
     }
 
-    /** Cập nhật vị trí cuối và bỏ cờ giữ của nút đã nhả. */
+    /** Cập nhật vị trí cuối và bỏ cờ giữ khi nhả chuột trái. */
     @Override
     public synchronized void mouseReleased(MouseEvent event) {
         mouseMoved(event);
         if (event.getButton() == MouseEvent.BUTTON1) {
             left = false;
-        } else if (event.getButton() == MouseEvent.BUTTON3) {
-            right = false;
         }
     }
 
@@ -92,7 +85,6 @@ public final class InputHandler extends MouseAdapter implements KeyListener, Foc
         mouseX = -1;
         mouseY = -1;
         leftPressed = false;
-        rightPressed = false;
     }
 
     /** Trả hoành độ chuột trong vùng vẽ. */
@@ -101,33 +93,24 @@ public final class InputHandler extends MouseAdapter implements KeyListener, Foc
     /** Trả tung độ chuột trong vùng vẽ. */
     public synchronized int mouseY() { return mouseY; }
 
-    /** Đọc trạng thái chuột trái và tiêu thụ xung nhấn một lần. */
-    public synchronized boolean mine() {
+    /** Đọc trạng thái chuột trái để dùng vật phẩm và tiêu thụ xung nhấn một lần. */
+    public synchronized boolean useItem() {
         boolean active = left || leftPressed;
         leftPressed = false;
-        return active;
-    }
-
-    /** Đọc trạng thái chuột phải và tiêu thụ xung nhấn một lần. */
-    public synchronized boolean place() {
-        boolean active = right || rightPressed;
-        rightPressed = false;
         return active;
     }
 
     /** Đọc cờ giữ của phím điều khiển. */
     public synchronized boolean down(int key) { return keys[key]; }
 
-    /** Trả lựa chọn gần nhất của người chơi. */
-    public synchronized byte selectedBlock() { return selected; }
+    /** Trả chỉ số ô hotbar gần nhất được chọn (0..8). */
+    public synchronized int selectedSlot() { return selectedSlot; }
 
     /** Xóa trạng thái điều khiển để tránh kẹt phím khi mất tiêu điểm. */
     public synchronized void clear() {
         Arrays.fill(keys, false);
         left = false;
-        right = false;
         leftPressed = false;
-        rightPressed = false;
         mouseX = -1;
         mouseY = -1;
     }

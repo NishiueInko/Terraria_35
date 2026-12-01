@@ -14,8 +14,9 @@ import java.util.concurrent.locks.LockSupport;
 import javax.swing.JFrame;
 import world.World;
 import world.entity.Player;
+import world.item.Item;
 
-/** Canvas chủ động vẽ với ba bộ đệm và cập nhật vật lý theo thời gian cố định. */
+/** Canvas chủ động vẽ với ba bộ đệm và cập nhật vật lý, thế giới, vật phẩm ở 60 UPS. */
 public final class GameEngine extends Canvas {
     /** Mã tuần tự hóa do Canvas kế thừa hợp đồng Serializable. */
     private static final long serialVersionUID = 1L;
@@ -25,7 +26,7 @@ public final class GameEngine extends Canvas {
     private static final long SECOND = 1_000_000_000L, STEP = SECOND / RATE, COARSE_WAIT = 2_000_000L;
     /** Giới hạn số bước chạy bù khi JVM hoặc cửa sổ tạm dừng. */
     private static final int MAX_CATCH_UP = 5;
-    /** Tầm đào và đặt tính từ tâm hitbox đến tâm ô. */
+    /** Tầm tương tác khối và tường tính từ tâm hitbox đến tâm ô. */
     private static final float REACH = 5.5f * World.TILE_SIZE;
     /** Tiêu đề tĩnh trước lần lấy mẫu thống kê đầu tiên. */
     static final String TITLE = "Strata Sandbox";
@@ -37,6 +38,7 @@ public final class GameEngine extends Canvas {
     private final transient InputHandler input = new InputHandler();
     private final transient WorldRenderer renderer = new WorldRenderer(new AssetManager(), WIDTH, HEIGHT);
     private int targetX = -1, targetY = -1;
+    private boolean showTarget;
     private volatile boolean running = true;
 
     /** Gắn bộ điều khiển và xác định kích thước vùng vẽ. */
@@ -56,38 +58,48 @@ public final class GameEngine extends Canvas {
         running = false;
     }
 
-    /** Cập nhật người chơi, camera rồi xử lý ô được con trỏ chọn. */
+    /** Cập nhật người chơi, thế giới, camera rồi điều phối đa hình Item.use(...). */
     private void update() {
         int mouseX;
         int mouseY;
-        boolean mine;
-        boolean place;
+        boolean useItem;
         // Khóa qua toàn bộ lần đọc để EDT không xen một sự kiện giữa hai tọa độ.
         synchronized (input) {
             player.update(world, input);
             mouseX = input.mouseX();
             mouseY = input.mouseY();
-            mine = input.mine();
-            place = input.place();
+            useItem = input.useItem();
         }
+        world.updateWorld(player);
         camera.follow(player, world);
+
         targetX = -1;
         targetY = -1;
-        if (mouseX < 0 || mouseX >= WIDTH || mouseY < 0 || mouseY >= HEIGHT) {
-            return;
+        int tx = -1;
+        int ty = -1;
+        boolean inReach = false;
+        boolean mouseInView = mouseX >= 0 && mouseX < WIDTH && mouseY >= 0 && mouseY < HEIGHT;
+        if (mouseInView) {
+            int size = World.TILE_SIZE;
+            tx = (int) Math.floor((mouseX + camera.x()) / size);
+            ty = (int) Math.floor((mouseY + camera.y()) / size);
+            float dx = (tx + 0.5f) * size - player.centerX();
+            float dy = (ty + 0.5f) * size - player.centerY();
+            inReach = world.contains(tx, ty) && dx * dx + dy * dy <= REACH * REACH;
         }
-        int size = World.TILE_SIZE;
-        int tx = (int) Math.floor((mouseX + camera.x()) / size);
-        int ty = (int) Math.floor((mouseY + camera.y()) / size);
-        float dx = (tx + 0.5f) * size - player.centerX();
-        float dy = (ty + 0.5f) * size - player.centerY();
-        if (!world.contains(tx, ty) || dx * dx + dy * dy > REACH * REACH) {
-            return;
+        Item held = Item.getById(player.selectedItemId());
+        showTarget = inReach && held != null && held.targetsTile();
+        if (showTarget) {
+            targetX = tx;
+            targetY = ty;
         }
-        targetX = tx;
-        targetY = ty;
-        if (mine ? world.mine(tx, ty) : place && world.place(tx, ty, player.selectedBlock(), player)) {
-            player.swing();
+        if (useItem && held != null && player.canUseItem()) {
+            if (mouseInView && !held.targetsTile()) {
+                player.setFacingRight(mouseX + camera.x() >= player.centerX());
+            }
+            if (held.use(world, player, tx, ty, inReach)) {
+                player.triggerUse(held.useTicks());
+            }
         }
     }
 
@@ -95,7 +107,7 @@ public final class GameEngine extends Canvas {
     private boolean render(BufferStrategy buffers) {
         Graphics2D g = (Graphics2D) buffers.getDrawGraphics();
         try {
-            renderer.render(g, world, player, camera, targetX, targetY);
+            renderer.render(g, world, player, camera, targetX, targetY, showTarget);
         } finally {
             g.dispose();
         }
