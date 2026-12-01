@@ -23,6 +23,15 @@ public abstract class Entity {
         this.y = y;
     }
 
+    /** Đặt lại tọa độ và vận tốc để tái sử dụng thực thể trong Object Pool. */
+    protected final void resetBody(float newX, float newY) {
+        x = Math.max(0, Math.min(World.PIXEL_WIDTH - width, newX));
+        y = Math.max(0, Math.min(World.PIXEL_HEIGHT - height, newY));
+        vx = 0;
+        vy = 0;
+        onGround = false;
+    }
+
     /** Cập nhật trọng lực và giải va chạm độc lập theo từng trục. */
     protected final void moveAndCollide(World world) {
         x += vx;
@@ -65,22 +74,38 @@ public abstract class Entity {
         return (int) Math.floor(pixel / World.TILE_SIZE);
     }
 
-    /** Kiểm tra phần giao có diện tích dương, cho phép hai mép áp sát. */
+    /** Kiểm tra phần giao có diện tích dương với một ô lưới. */
     public final boolean overlapsTile(int tx, int ty) {
-        int left = tx * World.TILE_SIZE;
-        int top = ty * World.TILE_SIZE;
-        return x < left + World.TILE_SIZE && x + width > left
-            && y < top + World.TILE_SIZE && y + height > top;
+        return overlapsBox(tx * World.TILE_SIZE, ty * World.TILE_SIZE, World.TILE_SIZE, World.TILE_SIZE);
     }
+
+    /** Kiểm tra phần giao có diện tích dương với một thực thể khác. */
+    public final boolean overlapsEntity(Entity other) {
+        return overlapsBox(other.x, other.y, other.width, other.height);
+    }
+
+    /** Kiểm tra phần giao có diện tích dương với hộp chữ nhật tùy ý. */
+    public final boolean overlapsBox(float bx, float by, float bw, float bh) {
+        return x < bx + bw && x + width > bx && y < by + bh && y + height > by;
+    }
+
+    /** Trả hoành độ góc trên trái hitbox. */
+    public final float x() { return x; }
+
+    /** Trả tung độ mép trên hitbox. */
+    public final float y() { return y; }
+
+    /** Trả chiều rộng hitbox. */
+    public final int width() { return width; }
+
+    /** Trả chiều cao hitbox. */
+    public final int height() { return height; }
 
     /** Trả hoành độ tâm hitbox. */
     public final float centerX() { return x + width * 0.5f; }
 
     /** Trả tung độ tâm hitbox. */
     public final float centerY() { return y + height * 0.5f; }
-
-    /** Trả tọa độ mép trên hitbox. */
-    public final float y() { return y; }
 
     /** Trả tọa độ mép dưới hitbox để căn chân sprite. */
     public final float bottom() { return y + height; }

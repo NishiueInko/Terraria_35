@@ -2,49 +2,136 @@ package world.entity;
 
 import client.InputHandler;
 import java.awt.event.KeyEvent;
+import world.Lootable;
 import world.World;
 import world.block.GrassBlock;
 
-/** Đọc điều khiển, cập nhật vật lý và chọn khung hình cho người chơi. */
-public final class Player extends Entity {
+/** Người chơi kế thừa LivingEntity, sở hữu Hotbar 9 ô đếm số lượng và cơ chế hồi sinh. */
+public final class Player extends LivingEntity {
+    /** Máu tối đa, số ô hotbar và trần xếp chồng mỗi ô. */
+    public static final int MAX_HP = 100, HOTBAR_SIZE = 9, MAX_STACK = 999;
     /** Hitbox nhỏ hơn sprite và vừa qua hầm cao hai ô. */
     private static final int WIDTH = 24, HEIGHT = 44;
     /** Vận tốc đi và lực nhảy ban đầu tính theo pixel mỗi tick. */
     private static final float SPEED = 4f, JUMP_SPEED = 10.5f;
-    /** Số tick hiển thị mỗi hình vung tay. */
-    private static final int SWING_FRAME_TICKS = 3;
-    /** Bốn hình vung tay tạo thành một chu kỳ. */
-    private static final int SWING_TICKS = 4 * SWING_FRAME_TICKS;
+    /** Số tick hiển thị mỗi hình vung tay và tổng chu kỳ 4 hình. */
+    private static final int SWING_FRAME_TICKS = 3, SWING_TICKS = 4 * SWING_FRAME_TICKS;
 
-    private byte selectedBlock = GrassBlock.ID;
-    private boolean facingRight = true;
-    private int walkTicks, swingTicks;
+    private final byte[] hotbarIds = new byte[HOTBAR_SIZE];
+    private final int[] hotbarCounts = new int[HOTBAR_SIZE];
+    private int selectedSlot, walkTicks, swingTicks, useCooldown;
 
-    /** Đặt chân ở giữa ô cỏ tại cột trung tâm. */
+    /** Đặt chân trên mặt cỏ cột trung tâm và cấp sẵn Cuốc, Búa, Kiếm ở 3 ô đầu. */
     public Player(World world) {
-        super(WIDTH, HEIGHT, (World.WIDTH / 2 + 0.5f) * World.TILE_SIZE - WIDTH / 2f,
-            world.surfaceY(World.WIDTH / 2) * World.TILE_SIZE - HEIGHT);
+        super(WIDTH, HEIGHT, spawnX(), spawnY(world), MAX_HP);
         onGround = true;
+        hotbarIds[0] = Lootable.ITEM_PICKAXE;
+        hotbarCounts[0] = 1;
+        hotbarIds[1] = Lootable.ITEM_HAMMER;
+        hotbarCounts[1] = 1;
+        hotbarIds[2] = Lootable.ITEM_SWORD;
+        hotbarCounts[2] = 1;
     }
 
-    /** Lấy điều khiển của tick hiện tại rồi chạy vật lý. */
+    /** Tính hoành độ xuất phát tại tâm cột giữa bản đồ. */
+    private static float spawnX() {
+        return (World.WIDTH / 2 + 0.5f) * World.TILE_SIZE - WIDTH / 2f;
+    }
+
+    /** Tính tung độ xuất phát ngay trên mặt cỏ cột giữa bản đồ. */
+    private static float spawnY(World world) {
+        return world.surfaceY(World.WIDTH / 2) * World.TILE_SIZE - HEIGHT;
+    }
+
+    /** Đọc điều khiển, tôn trọng đẩy lùi và cập nhật vật lý, hoạt ảnh. */
     public void update(World world, InputHandler input) {
-        boolean left = input.down(KeyEvent.VK_A) || input.down(KeyEvent.VK_LEFT);
-        boolean right = input.down(KeyEvent.VK_D) || input.down(KeyEvent.VK_RIGHT);
-        vx = ((right ? 1 : 0) - (left ? 1 : 0)) * SPEED;
-        if (vx != 0) {
-            facingRight = vx > 0;
+        tickCombatTimers();
+        if (useCooldown > 0) {
+            useCooldown--;
+        }
+        if (!inKnockback()) {
+            boolean left = input.down(KeyEvent.VK_A) || input.down(KeyEvent.VK_LEFT);
+            boolean right = input.down(KeyEvent.VK_D) || input.down(KeyEvent.VK_RIGHT);
+            vx = ((right ? 1 : 0) - (left ? 1 : 0)) * SPEED;
+            if (vx != 0) {
+                facingRight = vx > 0;
+            }
         }
         if (onGround && (input.down(KeyEvent.VK_SPACE) || input.down(KeyEvent.VK_W)
             || input.down(KeyEvent.VK_UP))) {
             vy = -JUMP_SPEED;
         }
-        selectedBlock = input.selectedBlock();
         moveAndCollide(world);
         walkTicks = onGround && vx != 0 ? (walkTicks + 1) % 56 : 0;
         if (swingTicks > 0) {
             swingTicks--;
         }
+    }
+
+    /** Hồi sinh đầy máu tại điểm xuất phát, miễn thương 60 tick và giữ nguyên hotbar. */
+    public void respawn(World world) {
+        restoreFullState(spawnX(), spawnY(world));
+        onGround = true;
+        hurtTicks = 60;
+        useCooldown = 0;
+        swingTicks = 0;
+    }
+
+    /** Kiểm tra hotbar còn chỗ cộng dồn hoặc ô trống cho vật phẩm hay không. */
+    public boolean canAcceptItem(byte itemId, int maxStack) {
+        if (itemId == Lootable.ITEM_NONE || maxStack <= 0) {
+            return false;
+        }
+        for (int i = 0; i < HOTBAR_SIZE; i++) {
+            if (hotbarIds[i] == Lootable.ITEM_NONE || (hotbarIds[i] == itemId && hotbarCounts[i] < maxStack)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /** Nhặt vật phẩm vào hotbar (ưu tiên cộng dồn ô sẵn có) và trả về số lượng còn dư. */
+    public int pickupItem(byte itemId, int count, int maxStack) {
+        if (itemId == Lootable.ITEM_NONE || count <= 0 || maxStack <= 0) {
+            return Math.max(0, count);
+        }
+        int remaining = count;
+        for (int i = 0; i < HOTBAR_SIZE && remaining > 0; i++) {
+            if (hotbarIds[i] == itemId && hotbarCounts[i] < maxStack) {
+                int add = Math.min(remaining, maxStack - hotbarCounts[i]);
+                hotbarCounts[i] += add;
+                remaining -= add;
+            }
+        }
+        for (int i = 0; i < HOTBAR_SIZE && remaining > 0; i++) {
+            if (hotbarIds[i] == Lootable.ITEM_NONE) {
+                int add = Math.min(remaining, maxStack);
+                hotbarIds[i] = itemId;
+                hotbarCounts[i] = add;
+                remaining -= add;
+            }
+        }
+        return remaining;
+    }
+
+    /** Trừ 1 đơn vị ở ô đang chọn và xóa mã vật phẩm khi số lượng về 0. */
+    public boolean consumeSelectedOne() {
+        if (hotbarIds[selectedSlot] == Lootable.ITEM_NONE || hotbarCounts[selectedSlot] <= 0) {
+            return false;
+        }
+        if (--hotbarCounts[selectedSlot] == 0) {
+            hotbarIds[selectedSlot] = Lootable.ITEM_NONE;
+        }
+        return true;
+    }
+
+    /** Kiểm tra thời gian hồi chiêu dùng vật phẩm đã kết thúc hay chưa. */
+    public boolean canUseItem() { return useCooldown == 0; }
+
+    /** Kích hoạt thời gian hồi chiêu và chu kỳ hoạt ảnh vung tay. */
+    public void triggerUse(int cooldownTicks) {
+        useCooldown = Math.max(1, cooldownTicks);
+        swingTicks = SWING_TICKS;
     }
 
     /** Bắt đầu vung tay nếu chu kỳ hiện tại đã kết thúc. */
@@ -53,6 +140,25 @@ public final class Player extends Entity {
             swingTicks = SWING_TICKS;
         }
     }
+
+    /** Chọn chỉ số ô hotbar hợp lệ trong đoạn 0..8. */
+    public void selectSlot(int slot) {
+        if (slot >= 0 && slot < HOTBAR_SIZE) {
+            selectedSlot = slot;
+        }
+    }
+
+    /** Trả chỉ số ô hotbar đang chọn (0..8). */
+    public int selectedSlot() { return selectedSlot; }
+
+    /** Trả mã vật phẩm tại ô đang chọn. */
+    public byte selectedItemId() { return hotbarIds[selectedSlot]; }
+
+    /** Trả mã vật phẩm tại một ô hotbar bất kỳ. */
+    public byte hotbarItemId(int slot) { return hotbarIds[slot]; }
+
+    /** Trả số lượng vật phẩm tại một ô hotbar bất kỳ. */
+    public int hotbarCount(int slot) { return hotbarCounts[slot]; }
 
     /** Trả số khung cơ bản cho trạng thái đứng, nhảy hoặc đi. */
     public int frame() {
@@ -64,9 +170,6 @@ public final class Player extends Entity {
         return swingTicks > 0 ? (SWING_TICKS - swingTicks) / SWING_FRAME_TICKS : -1;
     }
 
-    /** Trả hướng nhìn để bộ vẽ có thể lật sprite. */
-    public boolean facingRight() { return facingRight; }
-
-    /** Trả mã khối được chọn trên HUD. */
-    public byte selectedBlock() { return selectedBlock; }
+    /** Cầu nối tạm thời cho GameEngine/WorldRenderer cũ cho tới khi nối hoàn chỉnh ở Task 6. */
+    public byte selectedBlock() { return GrassBlock.ID; }
 }
