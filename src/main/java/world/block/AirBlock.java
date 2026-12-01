@@ -14,15 +14,23 @@ public final class AirBlock extends Block {
 
     /** Cho phép đi xuyên ô. */
     @Override
-    public boolean isSolid() {
-        return false;
-    }
+    public boolean isSolid() { return false; }
 
     /** Ô trống không thể đào. */
     @Override
-    public boolean isBreakable() {
-        return false;
-    }
+    public boolean isBreakable() { return false; }
+
+    /** Không yêu cầu sức mạnh công cụ. */
+    @Override
+    public int requiredPower() { return 0; }
+
+    /** Không rơi vật phẩm. */
+    @Override
+    public byte lootItemId() { return ITEM_NONE; }
+
+    /** Số lượng rơi bằng 0. */
+    @Override
+    public int lootCount() { return 0; }
 
     /** Để lộ nền qua ô trống. */
     @Override
@@ -30,7 +38,5 @@ public final class AirBlock extends Block {
 
     /** Ô trống không có biểu tượng. */
     @Override
-    public BufferedImage icon(AssetManager assets) {
-        return null;
-    }
+    public BufferedImage icon(AssetManager assets) { return null; }
 }

@@ -14,15 +14,23 @@ public final class GrassBlock extends Block {
 
     /** Chặn di chuyển qua ô. */
     @Override
-    public boolean isSolid() {
-        return true;
-    }
+    public boolean isSolid() { return true; }
 
     /** Có thể đào để giải phóng ô. */
     @Override
-    public boolean isBreakable() {
-        return true;
-    }
+    public boolean isBreakable() { return true; }
+
+    /** Yêu cầu sức đào tối thiểu là 5. */
+    @Override
+    public int requiredPower() { return 5; }
+
+    /** Rơi vật phẩm khối cỏ khi bị đào. */
+    @Override
+    public byte lootItemId() { return ITEM_GRASS; }
+
+    /** Rơi 1 khối mỗi ô. */
+    @Override
+    public int lootCount() { return 1; }
 
     /** Vẽ biến thể của vật liệu theo mặt tiếp giáp. */
     @Override
@@ -32,7 +40,5 @@ public final class GrassBlock extends Block {
 
     /** Lấy ảnh vật liệu cho HUD. */
     @Override
-    public BufferedImage icon(AssetManager assets) {
-        return assets.tile(ID, 0);
-    }
+    public BufferedImage icon(AssetManager assets) { return assets.tile(ID, 0); }
 }

@@ -3,10 +3,11 @@ package world.block;
 import client.AssetManager;
 import java.awt.Graphics2D;
 import java.awt.image.BufferedImage;
+import world.Lootable;
 import world.World;
 
 /** Đại diện dùng chung cho mỗi loại ô, độc lập với vị trí trên bản đồ. */
-public abstract class Block {
+public abstract class Block implements Lootable {
     /** Thứ tự phần tử trùng với mã byte trong bản đồ. */
     private static final Block[] REGISTRY = {
         new AirBlock(), new GrassBlock(), new DirtBlock(), new StoneBlock()
@@ -22,6 +23,9 @@ public abstract class Block {
 
     /** Cho biết người chơi có thể đào ô hay không. */
     public abstract boolean isBreakable();
+
+    /** Sức mạnh tối thiểu của cuốc để phá khối này. */
+    public abstract int requiredPower();
 
     /** Vẽ khối theo bốn ô kề. */
     public abstract void render(Graphics2D g, AssetManager assets, int mask, int x, int y);
