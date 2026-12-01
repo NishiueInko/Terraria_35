@@ -11,6 +11,7 @@ import world.entity.Mob;
 import world.entity.Player;
 import world.entity.SlimeMob;
 import world.entity.ZombieMob;
+import world.entity.WolfMob;
 import world.time.WorldTime;
 import world.wall.AirWall;
 import world.wall.DirtWall;
@@ -24,7 +25,7 @@ public final class World {
     /** Kích thước biên thế giới tính bằng pixel. */
     public static final int PIXEL_WIDTH = WIDTH * TILE_SIZE, PIXEL_HEIGHT = HEIGHT * TILE_SIZE;
     /** Dung lượng pool vật phẩm rơi, pool sinh vật và giới hạn sinh vật hoạt động đồng thời. */
-    public static final int DROP_POOL_SIZE = 128, MOB_POOL_SIZE = 24, MAX_ACTIVE_MOBS = 12;
+    public static final int DROP_POOL_SIZE = 128, MOB_POOL_SIZE = 32, MAX_ACTIVE_MOBS = 12;
     /** Chu kỳ sinh quái (tick) và khoảng cách sinh/thu hồi tính theo ô. */
     private static final int SPAWN_INTERVAL = 150, SPAWN_MIN_TILES = 24, SPAWN_MAX_TILES = 42;
     private static final float DESPAWN_PIXELS = 65f * TILE_SIZE;
@@ -56,6 +57,7 @@ public final class World {
             mobPool[i] = new BunnyMob();
             mobPool[8 + i] = new SlimeMob();
             mobPool[16 + i] = new ZombieMob();
+            mobPool[24 + i] = new WolfMob();
         }
     }
 

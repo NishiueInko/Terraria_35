@@ -15,7 +15,7 @@ public final class AudioManager {
     private static final int[] NOTES = {57, 64, 67, 62, 55, 62, 65, 60};
     private static final int[] BASS = {45, 45, 48, 48, 43, 43, 41, 41};
 
-    private final Thread thread = new Thread(this::play, "strata-audio");
+    private final Thread thread = new Thread(this::play, "terraria-35-audio");
 
     /** Cấu hình để nhạc không giữ JVM hoạt động sau khi đóng game. */
     public AudioManager() {

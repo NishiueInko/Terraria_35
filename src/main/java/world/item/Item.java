@@ -22,7 +22,8 @@ public abstract class Item implements Usable {
         new BlockItem(Lootable.ITEM_STONE, StoneBlock.ID),
         new WallItem(Lootable.ITEM_DIRT_WALL, DirtWall.ID),
         new WallItem(Lootable.ITEM_STONE_WALL, StoneWall.ID),
-        new FoodItem()
+        new FoodItem(),
+        new GelItem()
     };
 
     private final byte id;

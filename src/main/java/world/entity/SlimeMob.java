@@ -29,11 +29,11 @@ public final class SlimeMob extends Mob {
     @Override
     public byte mobTypeId() { return TimePhase.MOB_SLIME; }
 
-    /** Rơi thức ăn khi bị hạ. */
+    /** Rơi gel khi bị hạ. */
     @Override
-    public byte lootItemId() { return ITEM_FOOD; }
+    public byte lootItemId() { return ITEM_GEL; }
 
-    /** Rơi 1 miếng thức ăn. */
+    /** Rơi 1 miếng gel. */
     @Override
     public int lootCount() { return 1; }
 }

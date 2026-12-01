@@ -1,0 +1,17 @@
+docs/superpowers/
+AGENTS.md
+
+# Build
+target/
+*.class
+
+# IDE
+.idea/
+*.iml
+.vscode/
+
+# OS & Logs
+*.log
+hs_err_pid*
+Thumbs.db
+Desktop.ini

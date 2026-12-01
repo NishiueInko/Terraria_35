@@ -3,7 +3,7 @@ package world.time;
 /** Pha thời gian trừu tượng định nghĩa nhãn hiển thị và quy luật sinh sinh vật. */
 public abstract class TimePhase {
     /** Mã loại sinh vật dùng chung cho bảng sinh quái theo pha thời gian. */
-    public static final byte MOB_BUNNY = 0, MOB_SLIME = 1, MOB_ZOMBIE = 2;
+    public static final byte MOB_BUNNY = 0, MOB_SLIME = 1, MOB_ZOMBIE = 2, MOB_WOLF = 3;
 
     /** Chỉ các lớp pha cụ thể trong package khởi tạo. */
     protected TimePhase() {}

@@ -16,7 +16,7 @@ public final class Main {
     /** Tạo bộ đệm sau khi Canvas có peer, rồi chạy tới khi cửa sổ đóng. */
     public static void main(String[] args) throws InvocationTargetException, InterruptedException {
         if (GraphicsEnvironment.isHeadless()) {
-            System.err.println("Strata Sandbox cần một phiên đồ họa để mở cửa sổ.");
+            System.err.println("Terraria 35 cần một phiên đồ họa để mở cửa sổ.");
             return;
         }
         GameEngine engine = new GameEngine();

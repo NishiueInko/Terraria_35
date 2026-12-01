@@ -1,6 +1,6 @@
-# Strata Sandbox
+# Terraria 35
 
-Strata Sandbox là game 2D chơi đơn bằng Java mang cốt lõi sinh tồn Terraria: có chu kỳ Ngày/Đêm, lớp địa hình khối và tường nền, hệ thống vật phẩm – công cụ – vũ khí đa hình gắn với hotbar 9 ô, cơ chế rơi & nhặt đồ, và sinh vật với 3 trạng thái hành vi.
+Terraria 35 là game 2D chơi đơn bằng Java mang cốt lõi sinh tồn Terraria: có chu kỳ Ngày/Đêm, lớp địa hình khối và tường nền, hệ thống vật phẩm – công cụ – vũ khí đa hình gắn với hotbar 9 ô, cơ chế rơi & nhặt đồ, và sinh vật với 3 trạng thái hành vi.
 
 ## Phần A — Đặc tả phiên bản hiện tại
 
@@ -29,8 +29,8 @@ Có thể biên dịch và chạy trực tiếp bằng JDK trong PowerShell.
 
 ```powershell
 $source = Get-ChildItem src/main/java -Recurse -Filter '*.java' | ForEach-Object FullName
-javac --release 17 -encoding UTF-8 -d target/classes $source
-java -cp target/classes core.Main
+& "$env:JAVA_HOME\bin\javac.exe" --release 17 -encoding UTF-8 -d target/classes $source
+& "$env:JAVA_HOME\bin\java.exe" -cp target/classes core.Main
 ```
 
 ### 2. Thế giới, khối, tường nền và chu kỳ Ngày/Đêm

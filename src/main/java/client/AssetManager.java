@@ -3,7 +3,12 @@ package client;
 import java.awt.AlphaComposite;
 import java.awt.Color;
 import java.awt.Graphics2D;
+import java.awt.RenderingHints;
 import java.awt.image.BufferedImage;
+import java.io.IOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import javax.imageio.ImageIO;
 import world.Lootable;
 import world.World;
 import world.block.DirtBlock;
@@ -14,19 +19,28 @@ import world.time.WorldTime;
 import world.wall.DirtWall;
 import world.wall.StoneWall;
 
-/** Tạo pixel art và bảng màu/chữ cache sẵn một lần để game loop Zero-GC. */
+/** Nạp và cắt sẵn toàn bộ texture từ CalamityTexturePack cùng bảng màu/chữ cache Zero-GC. */
 public final class AssetManager {
-    /** Kích thước khung hình của thợ khảo sát và biểu tượng vật phẩm. */
+    /** Kích thước khung hình của nhân vật và biểu tượng vật phẩm. */
     public static final int PLAYER_WIDTH = 40, PLAYER_HEIGHT = 56, ICON_SIZE = 24;
-    /** Bốn bit lưu các cạnh tiếp giáp theo chiều kim đồng hồ. */
-    private static final int[] MASKS = {0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15};
+    /** Đường dẫn mặc định tới thư mục ảnh của bộ tài nguyên CalamityTexturePack. */
+    private static final Path ASSET_DIR = Path.of("CalamityTexturePack", "Content", "Images");
+    /** Kích thước 1 ô và bước lưới chuẩn trên sprite sheet khối của Terraria (16px + 2px lề). */
+    private static final int TILE_CELL = 16, TILE_STEP = 18;
+    /** Bảng tọa độ (cột, hàng) trên sprite sheet Terraria ứng với 16 bitmask 4 hướng (T=1, R=2, B=4, L=8). */
+    private static final int[][] TILE_COORDS = {
+        {9, 3}, {6, 3}, {9, 0}, {0, 4},
+        {6, 0}, {5, 0}, {0, 3}, {0, 1},
+        {12, 0}, {1, 4}, {6, 4}, {1, 2},
+        {1, 3}, {4, 1}, {1, 0}, {1, 1}
+    };
     /** Độ đục tối đa của lớp phủ bóng tối ban đêm. */
     private static final int MAX_SHADE_ALPHA = 150;
 
-    private final BufferedImage[][] tiles = new BufferedImage[4][MASKS.length];
+    private final BufferedImage[][] tiles = new BufferedImage[4][TILE_COORDS.length];
     private final BufferedImage[] walls = new BufferedImage[3];
-    private final BufferedImage[] itemIcons = new BufferedImage[10];
-    private final BufferedImage[][] mobSprites = new BufferedImage[3][2];
+    private final BufferedImage[] itemIcons = new BufferedImage[11];
+    private final BufferedImage[][] mobSprites = new BufferedImage[4][2];
     private final BufferedImage[] player = new BufferedImage[20];
     private final BufferedImage[] swing = new BufferedImage[4];
     private final BufferedImage sky, daySky, mountains, target;
@@ -34,25 +48,23 @@ public final class AssetManager {
     private final Color[] shadeColors = new Color[WorldTime.MAX_SHADE_STEP + 1];
     private final String[] numberTexts = new String[1000];
 
-    /** Tạo toàn bộ tài nguyên đồ họa, bảng pha màu và chuỗi số một lần khi khởi động. */
+    /** Nạp toàn bộ texture từ đĩa, cắt/ghép sẵn và tạo bảng pha màu/chuỗi số một lần khi khởi động. */
     public AssetManager() {
-        bakeTiles(GrassBlock.ID, 0x386b56, 0x9ce49b, 0x24493e);
-        bakeTiles(DirtBlock.ID, 0x8c5747, 0xc58a67, 0x5a3941);
-        bakeTiles(StoneBlock.ID, 0x4a5471, 0x929ab2, 0x333a53);
-        walls[DirtWall.ID] = bakeWall(0x4d3027, 0x684336, 0x311d18);
-        walls[StoneWall.ID] = bakeWall(0x2a3042, 0x414961, 0x1b202d);
-        bakeItemIcons();
-        bakeMobSprites();
-        for (int i = 0; i < player.length; i++) {
-            player[i] = bakePlayer(i, -1);
-        }
-        for (int i = 0; i < swing.length; i++) {
-            swing[i] = bakePlayer(0, i);
-        }
-        sky = bakeSky();
-        daySky = bakeDaySky();
-        mountains = bakeMountains();
-        target = bakeTarget();
+        loadTiles(GrassBlock.ID, "Tiles_2.png");
+        loadTiles(DirtBlock.ID, "Tiles_0.png");
+        loadTiles(StoneBlock.ID, "Tiles_1.png");
+        walls[DirtWall.ID] = loadWall("Wall_2.png");
+        walls[StoneWall.ID] = loadWall("Wall_1.png");
+        loadItemIcons();
+        loadMobSprites();
+        loadPlayerSprites();
+        BufferedImage skyGrad = loadImage("Background_0.png");
+        BufferedImage sun = loadImage("Sun.png");
+        daySky = buildDaySky(skyGrad, sun);
+        sky = buildNightSky(skyGrad, sun);
+        mountains = scaleImage(loadImage("Background_8.png"), 1024, 344, false);
+        target = tintImage(scaleImage(loadImage("SmartDig.png"), World.TILE_SIZE, World.TILE_SIZE, false),
+            0.97f, 0.86f, 0.58f, 1.0f);
         for (int i = 0; i <= WorldTime.MAX_SKY_STEP; i++) {
             fadeComposites[i] = AlphaComposite.getInstance(AlphaComposite.SRC_OVER, i / (float) WorldTime.MAX_SKY_STEP);
         }
@@ -64,328 +76,222 @@ public final class AssetManager {
         }
     }
 
-    /** Tạo các biến thể 32 pixel từ họa tiết 16 pixel và các mặt hở. */
-    private void bakeTiles(byte id, int base, int light, int dark) {
-        int scale = World.TILE_SIZE / 16;
-        for (int mask : MASKS) {
-            BufferedImage image = new BufferedImage(World.TILE_SIZE, World.TILE_SIZE, BufferedImage.TYPE_INT_ARGB);
-            for (int y = 0; y < 16; y++) {
-                for (int x = 0; x < 16; x++) {
-                    int grain = Math.floorMod(x * 37 ^ y * 53 ^ (x * y * 11), 29);
-                    boolean top = (mask & 1) == 0 && y < 2 + (x % 7 == 3 ? 1 : 0);
-                    boolean shade = ((mask & 2) == 0 && x == 15) || ((mask & 4) == 0 && y == 15);
-                    boolean left = (mask & 8) == 0 && x == 0;
-                    int rgb = top || left || grain < 2 ? light : shade || grain > 24 ? dark : base;
-                    fillPixel(image, x, y, scale, 0xff000000 | rgb);
+    /** Đọc một file PNG từ thư mục tài nguyên CalamityTexturePack. */
+    private BufferedImage loadImage(String relativePath) {
+        Path fullPath = ASSET_DIR.resolve(relativePath);
+        if (!Files.isRegularFile(fullPath)) {
+            throw new IllegalStateException("Khong tim thay file texture: " + fullPath.toAbsolutePath());
+        }
+        try {
+            BufferedImage image = ImageIO.read(fullPath.toFile());
+            if (image == null) {
+                throw new IllegalStateException("Khong the giai ma anh PNG: " + fullPath.toAbsolutePath());
+            }
+            return image;
+        } catch (IOException e) {
+            throw new IllegalStateException("Loi doc file texture: " + fullPath.toAbsolutePath(), e);
+        }
+    }
+
+    /** Cắt 16 biến thể bitmask 16x16 từ sprite sheet khối Terraria và phóng lên 32x32. */
+    private void loadTiles(byte id, String fileName) {
+        BufferedImage sheet = loadImage(fileName);
+        for (int mask = 0; mask < TILE_COORDS.length; mask++) {
+            int sx = TILE_COORDS[mask][0] * TILE_STEP;
+            int sy = TILE_COORDS[mask][1] * TILE_STEP;
+            BufferedImage cell = sheet.getSubimage(sx, sy, TILE_CELL, TILE_CELL);
+            tiles[id][mask] = scaleImage(cell, World.TILE_SIZE, World.TILE_SIZE, false);
+        }
+    }
+
+    /** Cắt lõi 16x16 không viền đen ở ô (1, 1) của sprite sheet tường Terraria và phóng lên 32x32. */
+    private BufferedImage loadWall(String fileName) {
+        BufferedImage sheet = loadImage(fileName);
+        BufferedImage core = sheet.getSubimage(36 + 8, 36 + 8, 16, 16);
+        return scaleImage(core, World.TILE_SIZE, World.TILE_SIZE, false);
+    }
+
+    /** Nạp sẵn 10 biểu tượng 24x24 cho công cụ, vũ khí, khối, tường, thức ăn và gel. */
+    private void loadItemIcons() {
+        itemIcons[Lootable.ITEM_PICKAXE] = fitIcon(loadImage("Item_3509.png"));
+        itemIcons[Lootable.ITEM_HAMMER] = fitIcon(loadImage("Item_3505.png"));
+        itemIcons[Lootable.ITEM_SWORD] = fitIcon(loadImage("Item_3507.png"));
+        itemIcons[Lootable.ITEM_GRASS] = fitIcon(tiles[GrassBlock.ID][0]);
+        itemIcons[Lootable.ITEM_DIRT] = fitIcon(loadImage("Item_2.png"));
+        itemIcons[Lootable.ITEM_STONE] = fitIcon(loadImage("Item_3.png"));
+        itemIcons[Lootable.ITEM_DIRT_WALL] = fitIcon(loadImage("Item_30.png"));
+        itemIcons[Lootable.ITEM_STONE_WALL] = fitIcon(loadImage("Item_26.png"));
+        // Item_4009.png (Apple) là sprite sheet 3 khung dọc (24x84), lấy khung đầu 24x28.
+        BufferedImage foodSheet = loadImage("Item_4009.png");
+        itemIcons[Lootable.ITEM_FOOD] = fitIcon(foodSheet.getSubimage(0, 0, foodSheet.getWidth(), foodSheet.getHeight() / 3));
+        // Item_23.png là Gel xám trung tính trong Terraria, phủ màu xanh ngọc đồng bộ với Blue Slime.
+        itemIcons[Lootable.ITEM_GEL] = fitIcon(tintImage(loadImage("Item_23.png"), 0.30f, 0.78f, 0.96f, 0.90f));
+    }
+
+    /** Nạp và cắt 2 khung hoạt ảnh cho Bunny, Slime, Zombie và Wolf (lật ngang quay sang phải). */
+    private void loadMobSprites() {
+        BufferedImage bunny = loadImage("NPC_46.png");
+        mobSprites[TimePhase.MOB_BUNNY][0] = cropFrame(bunny, 7, 0, 32, 27, true);
+        mobSprites[TimePhase.MOB_BUNNY][1] = cropFrame(bunny, 7, 3, 32, 27, true);
+
+        // NPC_1.png là Slime xám trung tính trong Terraria, phủ màu xanh ngọc bán trong suốt chuẩn Blue Slime.
+        BufferedImage slime = loadImage("NPC_1.png");
+        mobSprites[TimePhase.MOB_SLIME][0] = tintImage(cropFrame(slime, 2, 0, 32, 26, false), 0.30f, 0.78f, 0.96f, 0.85f);
+        mobSprites[TimePhase.MOB_SLIME][1] = tintImage(cropFrame(slime, 2, 1, 32, 26, false), 0.30f, 0.78f, 0.96f, 0.85f);
+
+        BufferedImage zombie = loadImage("NPC_3.png");
+        mobSprites[TimePhase.MOB_ZOMBIE][0] = cropFrame(zombie, 3, 0, 38, 48, true);
+        mobSprites[TimePhase.MOB_ZOMBIE][1] = cropFrame(zombie, 3, 2, 38, 48, true);
+
+        // Dùng sprite thú bốn chân NPC_47.png (khung chạy 4 và 5) cho WolfMob.
+        BufferedImage wolf = loadImage("NPC_47.png");
+        mobSprites[TimePhase.MOB_WOLF][0] = cropFrame(wolf, 7, 4, 38, 32, true);
+        mobSprites[TimePhase.MOB_WOLF][1] = cropFrame(wolf, 7, 5, 38, 32, true);
+    }
+
+    /** Ghép sẵn 20 khung di chuyển và 4 khung vung tay từ bộ sprite nhân vật và giáp Terraria. */
+    private void loadPlayerSprites() {
+        BufferedImage headSkin = loadImage("Player_0_0.png");
+        BufferedImage eyeWhite = loadImage("Player_0_1.png");
+        BufferedImage eyePupil = loadImage("Player_0_2.png");
+        BufferedImage helmet = loadImage("Armor_Head_1.png");
+        BufferedImage bodySheet = loadImage("Armor/Armor_1.png");
+        BufferedImage legs = loadImage("Armor_Legs_1.png");
+        for (int i = 0; i < player.length; i++) {
+            player[i] = composePlayerFrame(headSkin, eyeWhite, eyePupil, helmet, bodySheet, legs, i, -1);
+        }
+        for (int i = 0; i < swing.length; i++) {
+            swing[i] = composePlayerFrame(headSkin, eyeWhite, eyePupil, helmet, bodySheet, legs, 0, i);
+        }
+    }
+
+    /** Ghép các lớp tay sau, chân, thân, đầu/mũ và tay trước thành một khung 40x56 duy nhất. */
+    private BufferedImage composePlayerFrame(BufferedImage headSkin, BufferedImage eyeWhite, BufferedImage eyePupil,
+            BufferedImage helmet, BufferedImage bodySheet, BufferedImage legs, int frame, int strike) {
+        BufferedImage out = new BufferedImage(PLAYER_WIDTH, PLAYER_HEIGHT, BufferedImage.TYPE_INT_ARGB);
+        Graphics2D g = out.createGraphics();
+        try {
+            // Nhún nhẹ 2px theo bước đi giống chuẩn hoạt ảnh 20 khung của Terraria.
+            int bob = (frame == 7 || frame == 8 || frame == 9 || frame == 14 || frame == 15 || frame == 16) ? -2 : 0;
+            int backArmCol = strike >= 0 ? 3 + strike : 2;
+            int frontArmCol = strike >= 0 ? 3 + strike : frame == 5 ? 3 : 2;
+            // 1. Tay sau (hàng 1 của Armor_1.png).
+            drawSheetCell(g, bodySheet, backArmCol * PLAYER_WIDTH, PLAYER_HEIGHT, 0, bob);
+            // 2. Chân giáp theo khung hiện tại.
+            drawSheetCell(g, legs, 0, frame * PLAYER_HEIGHT, 0, 0);
+            // 3. Thân giáp (cột 0, hàng 0 của Armor_1.png).
+            drawSheetCell(g, bodySheet, 0, 0, 0, bob);
+            // 4. Đầu nhân vật, mắt và mũ giáp theo khung hiện tại.
+            drawSheetCell(g, headSkin, 0, frame * PLAYER_HEIGHT, 0, 0);
+            drawSheetCell(g, eyeWhite, 0, frame * PLAYER_HEIGHT, 0, 0);
+            drawSheetCell(g, eyePupil, 0, frame * PLAYER_HEIGHT, 0, 0);
+            drawSheetCell(g, helmet, 0, frame * PLAYER_HEIGHT, 0, 0);
+            // 5. Tay trước (hàng 0 của Armor_1.png).
+            drawSheetCell(g, bodySheet, frontArmCol * PLAYER_WIDTH, 0, 0, bob);
+        } finally {
+            g.dispose();
+        }
+        return out;
+    }
+
+    /** Vẽ an toàn một ô 40x56 từ sprite sheet (tự kẹp chiều cao nếu khung cuối thiếu 2px). */
+    private static void drawSheetCell(Graphics2D g, BufferedImage sheet, int sx, int sy, int dx, int dy) {
+        int h = Math.min(PLAYER_HEIGHT, sheet.getHeight() - sy);
+        if (h > 0 && sx + PLAYER_WIDTH <= sheet.getWidth()) {
+            g.drawImage(sheet, dx, dy, dx + PLAYER_WIDTH, dy + h, sx, sy, sx + PLAYER_WIDTH, sy + h, null);
+        }
+    }
+
+    /** Tạo nền bầu trời ban ngày 320x180 từ dải màu Background_0.png và mặt trời Sun.png. */
+    private BufferedImage buildDaySky(BufferedImage skyGrad, BufferedImage sun) {
+        BufferedImage img = new BufferedImage(320, 180, BufferedImage.TYPE_INT_RGB);
+        Graphics2D g = img.createGraphics();
+        try {
+            g.setRenderingHint(RenderingHints.KEY_INTERPOLATION, RenderingHints.VALUE_INTERPOLATION_BILINEAR);
+            g.drawImage(skyGrad, 0, 0, 320, 180, null);
+            g.setRenderingHint(RenderingHints.KEY_INTERPOLATION, RenderingHints.VALUE_INTERPOLATION_NEAREST_NEIGHBOR);
+            g.drawImage(sun, 58, 18, 30, 30, null);
+        } finally {
+            g.dispose();
+        }
+        return img;
+    }
+
+    /** Tạo nền bầu trời ban đêm 320x180 bằng cách phủ sắc đêm lên Background_0.png và mặt trăng từ Sun.png. */
+    private BufferedImage buildNightSky(BufferedImage skyGrad, BufferedImage sun) {
+        BufferedImage base = tintImage(scaleImage(skyGrad, 320, 180, false), 0.14f, 0.17f, 0.28f, 1.0f);
+        BufferedImage moon = tintImage(scaleImage(sun, 24, 24, false), 0.78f, 0.88f, 0.95f, 1.0f);
+        BufferedImage img = new BufferedImage(320, 180, BufferedImage.TYPE_INT_RGB);
+        Graphics2D g = img.createGraphics();
+        try {
+            g.drawImage(base, 0, 0, null);
+            g.drawImage(moon, 240, 22, null);
+        } finally {
+            g.dispose();
+        }
+        return img;
+    }
+
+    /** Cắt 1 khung theo chiều dọc của sprite sheet NPC, tùy chọn lật ngang và phóng về kích thước đích. */
+    private static BufferedImage cropFrame(BufferedImage sheet, int totalFrames, int frameIndex,
+            int dstW, int dstH, boolean flipX) {
+        int frameH = sheet.getHeight() / totalFrames;
+        BufferedImage frame = sheet.getSubimage(0, frameIndex * frameH, sheet.getWidth(), frameH);
+        return scaleImage(frame, dstW, dstH, flipX);
+    }
+
+    /** Thu gọn ảnh vật phẩm giữ đúng tỉ lệ vào giữa khung vuông 24x24 theo nearest-neighbor. */
+    private static BufferedImage fitIcon(BufferedImage src) {
+        BufferedImage icon = new BufferedImage(ICON_SIZE, ICON_SIZE, BufferedImage.TYPE_INT_ARGB);
+        Graphics2D g = icon.createGraphics();
+        try {
+            g.setRenderingHint(RenderingHints.KEY_INTERPOLATION, RenderingHints.VALUE_INTERPOLATION_NEAREST_NEIGHBOR);
+            int maxDim = Math.max(src.getWidth(), src.getHeight());
+            int w = Math.max(1, src.getWidth() * ICON_SIZE / maxDim);
+            int h = Math.max(1, src.getHeight() * ICON_SIZE / maxDim);
+            g.drawImage(src, (ICON_SIZE - w) / 2, (ICON_SIZE - h) / 2, w, h, null);
+        } finally {
+            g.dispose();
+        }
+        return icon;
+    }
+
+    /** Phóng/thu ảnh theo nearest-neighbor và tùy chọn lật ngang sang phải. */
+    private static BufferedImage scaleImage(BufferedImage src, int dstW, int dstH, boolean flipX) {
+        BufferedImage dst = new BufferedImage(dstW, dstH, BufferedImage.TYPE_INT_ARGB);
+        Graphics2D g = dst.createGraphics();
+        try {
+            g.setRenderingHint(RenderingHints.KEY_INTERPOLATION, RenderingHints.VALUE_INTERPOLATION_NEAREST_NEIGHBOR);
+            if (flipX) {
+                g.drawImage(src, dstW, 0, -dstW, dstH, null);
+            } else {
+                g.drawImage(src, 0, 0, dstW, dstH, null);
+            }
+        } finally {
+            g.dispose();
+        }
+        return dst;
+    }
+
+    /** Nhân sắc màu (tint) lên từng điểm ảnh một lần lúc khởi động để tạo biến thể màu Zero-GC. */
+    private static BufferedImage tintImage(BufferedImage src, float rf, float gf, float bf, float af) {
+        int w = src.getWidth();
+        int h = src.getHeight();
+        BufferedImage dst = new BufferedImage(w, h, BufferedImage.TYPE_INT_ARGB);
+        for (int y = 0; y < h; y++) {
+            for (int x = 0; x < w; x++) {
+                int argb = src.getRGB(x, y);
+                int a = Math.min(255, Math.round(((argb >>> 24) & 0xff) * af));
+                if (a == 0) {
+                    continue;
                 }
-            }
-            tiles[id][mask] = image;
-        }
-    }
-
-    /** Tạo họa tiết tường nền 32x32 sẫm màu có vân gạch/đất phân biệt với khối đặc. */
-    private BufferedImage bakeWall(int base, int light, int dark) {
-        int scale = World.TILE_SIZE / 16;
-        BufferedImage image = new BufferedImage(World.TILE_SIZE, World.TILE_SIZE, BufferedImage.TYPE_INT_ARGB);
-        for (int y = 0; y < 16; y++) {
-            for (int x = 0; x < 16; x++) {
-                int grain = Math.floorMod(x * 29 ^ y * 47 ^ (x + y * 7), 23);
-                boolean seam = (y % 4 == 0) || ((x + (y / 4) * 4) % 8 == 0);
-                int rgb = seam || grain > 19 ? dark : grain < 2 ? light : base;
-                fillPixel(image, x, y, scale, 0xff000000 | rgb);
+                int r = Math.min(255, Math.round(((argb >>> 16) & 0xff) * rf));
+                int g = Math.min(255, Math.round(((argb >>> 8) & 0xff) * gf));
+                int b = Math.min(255, Math.round((argb & 0xff) * bf));
+                dst.setRGB(x, y, (a << 24) | (r << 16) | (g << 8) | b);
             }
         }
-        return image;
-    }
-
-    /** Phóng một điểm ảnh logic lên kích thước scale x scale. */
-    private static void fillPixel(BufferedImage image, int x, int y, int scale, int argb) {
-        for (int dy = 0; dy < scale; dy++) {
-            for (int dx = 0; dx < scale; dx++) {
-                image.setRGB(x * scale + dx, y * scale + dy, argb);
-            }
-        }
-    }
-
-    /** Tạo sẵn 9 biểu tượng 24x24 cho công cụ, vũ khí, khối, tường và thức ăn. */
-    private void bakeItemIcons() {
-        itemIcons[Lootable.ITEM_PICKAXE] = bakePickaxeIcon();
-        itemIcons[Lootable.ITEM_HAMMER] = bakeHammerIcon();
-        itemIcons[Lootable.ITEM_SWORD] = bakeSwordIcon();
-        itemIcons[Lootable.ITEM_GRASS] = bakeScaledIcon(tiles[GrassBlock.ID][0], 0, ICON_SIZE, false);
-        itemIcons[Lootable.ITEM_DIRT] = bakeScaledIcon(tiles[DirtBlock.ID][0], 0, ICON_SIZE, false);
-        itemIcons[Lootable.ITEM_STONE] = bakeScaledIcon(tiles[StoneBlock.ID][0], 0, ICON_SIZE, false);
-        itemIcons[Lootable.ITEM_DIRT_WALL] = bakeScaledIcon(walls[DirtWall.ID], 3, 18, true);
-        itemIcons[Lootable.ITEM_STONE_WALL] = bakeScaledIcon(walls[StoneWall.ID], 3, 18, true);
-        itemIcons[Lootable.ITEM_FOOD] = bakeFoodIcon();
-    }
-
-    /** Thu nhỏ ảnh khối hoặc tấm tường có viền sẫm vào khung 24x24. */
-    private BufferedImage bakeScaledIcon(BufferedImage src, int offset, int size, boolean border) {
-        BufferedImage icon = new BufferedImage(ICON_SIZE, ICON_SIZE, BufferedImage.TYPE_INT_ARGB);
-        Graphics2D g = icon.createGraphics();
-        try {
-            if (border) {
-                rect(g, offset - 1, offset - 1, size + 2, size + 2, 0x161c28);
-            }
-            g.drawImage(src, offset, offset, size, size, null);
-        } finally {
-            g.dispose();
-        }
-        return icon;
-    }
-
-    /** Vẽ biểu tượng Cuốc 24x24 (cán gỗ chéo, lưỡi thép cong). */
-    private BufferedImage bakePickaxeIcon() {
-        BufferedImage icon = new BufferedImage(ICON_SIZE, ICON_SIZE, BufferedImage.TYPE_INT_ARGB);
-        Graphics2D g = icon.createGraphics();
-        try {
-            for (int i = 0; i < 12; i++) {
-                rect(g, 4 + i, 18 - i, 3, 3, 0x8b5a3c);
-            }
-            rect(g, 9, 3, 10, 3, 0x8fa4b8);
-            rect(g, 14, 5, 6, 4, 0xc9dbe6);
-            rect(g, 18, 8, 3, 6, 0x8fa4b8);
-        } finally {
-            g.dispose();
-        }
-        return icon;
-    }
-
-    /** Vẽ biểu tượng Búa 24x24 (cán gỗ, đầu búa vuông chắc). */
-    private BufferedImage bakeHammerIcon() {
-        BufferedImage icon = new BufferedImage(ICON_SIZE, ICON_SIZE, BufferedImage.TYPE_INT_ARGB);
-        Graphics2D g = icon.createGraphics();
-        try {
-            for (int i = 0; i < 11; i++) {
-                rect(g, 4 + i, 18 - i, 3, 3, 0x8b5a3c);
-            }
-            rect(g, 10, 4, 11, 7, 0x7e8a9c);
-            rect(g, 11, 5, 9, 3, 0xc3d0dc);
-        } finally {
-            g.dispose();
-        }
-        return icon;
-    }
-
-    /** Vẽ biểu tượng Kiếm ngắn 24x24 (chuôi vàng, lưỡi bạc chéo). */
-    private BufferedImage bakeSwordIcon() {
-        BufferedImage icon = new BufferedImage(ICON_SIZE, ICON_SIZE, BufferedImage.TYPE_INT_ARGB);
-        Graphics2D g = icon.createGraphics();
-        try {
-            rect(g, 3, 18, 4, 3, 0x7a4e32);
-            rect(g, 6, 14, 5, 5, 0xd9a84e);
-            for (int i = 0; i < 11; i++) {
-                rect(g, 9 + i, 14 - i, 3, 3, 0xd8e8f2);
-                rect(g, 10 + i, 15 - i, 2, 2, 0x8ca6b8);
-            }
-        } finally {
-            g.dispose();
-        }
-        return icon;
-    }
-
-    /** Vẽ biểu tượng Thức ăn 24x24 (miếng thịt nướng hồi máu). */
-    private BufferedImage bakeFoodIcon() {
-        BufferedImage icon = new BufferedImage(ICON_SIZE, ICON_SIZE, BufferedImage.TYPE_INT_ARGB);
-        Graphics2D g = icon.createGraphics();
-        try {
-            rect(g, 4, 8, 12, 10, 0x9c3f36);
-            rect(g, 6, 6, 10, 12, 0xc95a46);
-            rect(g, 7, 8, 5, 4, 0xf0a67c);
-            rect(g, 16, 10, 5, 4, 0xe8e2d0);
-        } finally {
-            g.dispose();
-        }
-        return icon;
-    }
-
-    /** Tạo sẵn 2 khung hoạt ảnh cho Bunny (24x24), Slime (28x22) và Zombie (32x48). */
-    private void bakeMobSprites() {
-        for (int f = 0; f < 2; f++) {
-            mobSprites[TimePhase.MOB_BUNNY][f] = bakeBunny(f);
-            mobSprites[TimePhase.MOB_SLIME][f] = bakeSlime(f);
-            mobSprites[TimePhase.MOB_ZOMBIE][f] = bakeZombie(f);
-        }
-    }
-
-    /** Vẽ sprite Thỏ 24x24 (2 khung nhảy bước). */
-    private BufferedImage bakeBunny(int frame) {
-        BufferedImage img = new BufferedImage(24, 24, BufferedImage.TYPE_INT_ARGB);
-        Graphics2D g = img.createGraphics();
-        try {
-            int hop = frame == 1 ? -2 : 0;
-            rect(g, 13, 2 + hop, 3, 7, 0xdad5cc);
-            rect(g, 17, 3 + hop, 3, 6, 0xeee9e0);
-            rect(g, 5, 10 + hop, 13, 9, 0xeee9e0);
-            rect(g, 13, 8 + hop, 8, 7, 0xf7f3eb);
-            rect(g, 18, 10 + hop, 2, 2, 0x26222c);
-            rect(g, 3, 13 + hop, 3, 4, 0xffffff);
-            rect(g, 6 + frame * 2, 19, 4, 4, 0xc9c2b8);
-            rect(g, 14 - frame * 2, 19, 4, 4, 0xc9c2b8);
-        } finally {
-            g.dispose();
-        }
-        return img;
-    }
-
-    /** Vẽ sprite Slime 28x22 bán trong suốt (2 khung nhún). */
-    private BufferedImage bakeSlime(int frame) {
-        BufferedImage img = new BufferedImage(28, 22, BufferedImage.TYPE_INT_ARGB);
-        Graphics2D g = img.createGraphics();
-        try {
-            int squish = frame == 1 ? 2 : 0;
-            g.setColor(new Color(74, 188, 214, 195));
-            g.fillRect(3 - squish / 2, 7 + squish, 22 + squish, 14 - squish);
-            g.fillRect(6, 4 + squish, 16, 6);
-            g.setColor(new Color(172, 240, 250, 210));
-            g.fillRect(7, 6 + squish, 6, 4);
-            g.setColor(new Color(22, 46, 60, 230));
-            g.fillRect(15, 11 + squish, 3, 3);
-            g.fillRect(21, 11 + squish, 3, 3);
-        } finally {
-            g.dispose();
-        }
-        return img;
-    }
-
-    /** Vẽ sprite Zombie 32x48 (2 khung bước chân). */
-    private BufferedImage bakeZombie(int frame) {
-        BufferedImage img = new BufferedImage(32, 48, BufferedImage.TYPE_INT_ARGB);
-        Graphics2D g = img.createGraphics();
-        try {
-            int step = frame == 1 ? 3 : -2;
-            rect(g, 9 - step, 33, 6, 15, 0x2d3a4b);
-            rect(g, 17 + step, 33, 6, 15, 0x3b4c63);
-            rect(g, 8, 17, 16, 17, 0x5c4a46);
-            rect(g, 10, 4, 13, 13, 0x628c5c);
-            rect(g, 18, 8, 3, 3, 0xd4423a);
-            rect(g, 18, 19, 13, 5, 0x628c5c);
-        } finally {
-            g.dispose();
-        }
-        return img;
-    }
-
-    /** Ghép giày, bộ đồ khảo sát, kính và tay thành một ảnh duy nhất. */
-    private BufferedImage bakePlayer(int frame, int strike) {
-        BufferedImage image = new BufferedImage(PLAYER_WIDTH, PLAYER_HEIGHT, BufferedImage.TYPE_INT_ARGB);
-        Graphics2D g = image.createGraphics();
-        try {
-            int step = frame >= 6 ? (int) Math.round(5 * Math.sin((frame - 6) * Math.PI / 7)) : 0;
-            int bob = frame >= 6 && Math.abs(step) >= 4 ? -2 : 0;
-            int knee = frame == 5 ? 6 : Math.max(0, step);
-            rect(g, 8 - step, 39 - knee, 10, 17, 0x29263c);
-            rect(g, 22 + step, 39 - Math.max(0, -step), 10, 17, 0x393348);
-            rect(g, 11, 34 + bob, 20, 11, 0xab5d50);
-            rect(g, 8, 21 + bob, 24, 16, 0x43324d);
-            rect(g, 11, 22 + bob, 19, 12, 0xea9672);
-            rect(g, 13, 24 + bob, 3, 10, 0xffc08a);
-            rect(g, 6, 23 + bob, 6, 12, 0x4e8581);
-            rect(g, 11, 5 + bob, 20, 17, 0x43324d);
-            rect(g, 14, 3 + bob, 14, 5, 0xe4ba85);
-            rect(g, 15, 7 + bob, 15, 13, 0xe4ba85);
-            rect(g, 19, 10 + bob, 13, 8, 0x315666);
-            rect(g, 22, 11 + bob, 7, 2, 0xb2e7c9);
-            rect(g, 29, 15 + bob, 3, 2, 0x71b8a9);
-            int handX = 25 + (strike >= 0 ? strike * 2 : step / 2);
-            int handY = 28 + bob + (strike >= 0 ? Math.abs(strike - 1) * 5 - 8 : -Math.abs(step));
-            rect(g, handX - 2, Math.min(24 + bob, handY), 7, Math.abs(handY - 24 - bob) + 7, 0xab5d50);
-            rect(g, handX, handY + 4, 6, 5, 0xffc08a);
-            if (strike >= 0) {
-                rect(g, handX + 4, handY - 4, 3, 13, 0x805b58);
-                rect(g, handX + 2, handY - 6, 7, 3, 0xa0d0c6);
-            }
-        } finally {
-            g.dispose();
-        }
-        return image;
-    }
-
-    /** Vẽ một mảng màu trong khâu tạo tài nguyên. */
-    private void rect(Graphics2D g, int x, int y, int width, int height, int rgb) {
-        g.setColor(new Color(rgb));
-        g.fillRect(x, y, width, height);
-    }
-
-    /** Tạo bầu trời đêm tím xanh, trăng và các chấm sáng cố định. */
-    private BufferedImage bakeSky() {
-        BufferedImage image = new BufferedImage(320, 180, BufferedImage.TYPE_INT_RGB);
-        Graphics2D g = image.createGraphics();
-        try {
-            for (int y = 0; y < 180; y++) {
-                int rgb = ((22 + y / 7) << 16) | ((30 + y / 4) << 8) | (52 + y / 4);
-                rect(g, 0, y, 320, 1, rgb);
-            }
-            for (int i = 0; i < 45; i++) {
-                rect(g, (i * 73 + 11) % 320, (i * i * 13 + 9) % 116, 1, 1, 0x9cb5b2);
-            }
-            g.setColor(new Color(0xc3ddd0));
-            g.fillOval(241, 24, 23, 23);
-            g.setColor(new Color(0x1a2940));
-            g.fillOval(249, 20, 20, 21);
-        } finally {
-            g.dispose();
-        }
-        return image;
-    }
-
-    /** Tạo bầu trời ban ngày xanh sáng kèm mặt trời và dải mây nhẹ. */
-    private BufferedImage bakeDaySky() {
-        BufferedImage image = new BufferedImage(320, 180, BufferedImage.TYPE_INT_RGB);
-        Graphics2D g = image.createGraphics();
-        try {
-            for (int y = 0; y < 180; y++) {
-                int r = Math.min(255, 76 + y / 2);
-                int gr = Math.min(255, 148 + y / 3);
-                int b = Math.min(255, 212 + y / 6);
-                rect(g, 0, y, 320, 1, (r << 16) | (gr << 8) | b);
-            }
-            g.setColor(new Color(0xfff1a8));
-            g.fillOval(62, 22, 26, 26);
-            rect(g, 130, 38, 42, 8, 0xe8f4fb);
-            rect(g, 140, 32, 24, 7, 0xf4fbff);
-            rect(g, 224, 52, 48, 8, 0xe8f4fb);
-            rect(g, 236, 46, 26, 7, 0xf4fbff);
-        } finally {
-            g.dispose();
-        }
-        return image;
-    }
-
-    /** Tạo dãy núi tuần hoàn để hai mép nối liền khi cuộn ngang. */
-    private BufferedImage bakeMountains() {
-        BufferedImage image = new BufferedImage(1024, 344, BufferedImage.TYPE_INT_ARGB);
-        Graphics2D g = image.createGraphics();
-        try {
-            for (int x = 0; x < 1024; x += 4) {
-                double a = x * Math.PI / 512;
-                int far = 52 + (int) (32 * Math.sin(a * 3) + 20 * Math.cos(a * 7));
-                int near = 156 + (int) (49 * Math.cos(a * 4) + 29 * Math.sin(a * 9));
-                rect(g, x, far, 4, 344 - far, 0x3e5f70);
-                rect(g, x, near, 4, 344 - near, 0x2c4755);
-            }
-        } finally {
-            g.dispose();
-        }
-        return image;
-    }
-
-    /** Vẽ bốn góc khung sáng cho ô đang trỏ. */
-    private BufferedImage bakeTarget() {
-        BufferedImage image = new BufferedImage(World.TILE_SIZE, World.TILE_SIZE, BufferedImage.TYPE_INT_ARGB);
-        Graphics2D g = image.createGraphics();
-        try {
-            for (int y : new int[] {0, 30}) {
-                for (int x : new int[] {0, 30}) {
-                    rect(g, x == 0 ? 0 : 23, y, 9, 2, 0xf8dc93);
-                    rect(g, x, y == 0 ? 0 : 23, 2, 9, 0xf8dc93);
-                }
-            }
-        } finally {
-            g.dispose();
-        }
-        return image;
+        return dst;
     }
 
     /** Lấy biến thể địa hình theo loại và mask. */
@@ -394,10 +300,10 @@ public final class AssetManager {
     /** Lấy họa tiết tường nền theo mã tường (1..2). */
     public BufferedImage wall(byte id) { return walls[id]; }
 
-    /** Lấy biểu tượng 24x24 của vật phẩm theo mã (1..9). */
+    /** Lấy biểu tượng 24x24 của vật phẩm theo mã (1..10). */
     public BufferedImage itemIcon(byte itemId) { return itemIcons[itemId]; }
 
-    /** Lấy sprite sinh vật theo mã loài (0..2) và khung hoạt ảnh (0..1). */
+    /** Lấy sprite sinh vật theo mã loài (0..3) và khung hoạt ảnh (0..1). */
     public BufferedImage mobSprite(byte mobId, int frame) { return mobSprites[mobId][frame & 1]; }
 
     /** Lấy sprite ghép sẵn của người chơi theo trạng thái hoạt ảnh. */

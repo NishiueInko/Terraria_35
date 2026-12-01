@@ -29,7 +29,7 @@ public final class GameEngine extends Canvas {
     /** Tầm tương tác khối và tường tính từ tâm hitbox đến tâm ô. */
     private static final float REACH = 5.5f * World.TILE_SIZE;
     /** Tiêu đề tĩnh trước lần lấy mẫu thống kê đầu tiên. */
-    static final String TITLE = "Strata Sandbox";
+    static final String TITLE = "Terraria 35";
 
     // Trạng thái phiên chạy chỉ tồn tại trong bộ nhớ, không đi theo Canvas khi tuần tự hóa.
     private final transient World world = new World();

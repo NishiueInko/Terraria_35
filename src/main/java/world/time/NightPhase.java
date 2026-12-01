@@ -15,7 +15,11 @@ public final class NightPhase extends TimePhase {
     @Override
     public boolean isNight() { return true; }
 
-    /** Tỉ lệ sinh 65% Zombie và 35% Slime vào ban đêm. */
+    /** Tỉ lệ sinh mob vào ban đêm. */
     @Override
-    public byte selectSpawnMobId(int roll) { return roll < 65 ? MOB_ZOMBIE : MOB_SLIME; }
+    public byte selectSpawnMobId(int roll) {
+        if(roll < 45) return MOB_ZOMBIE;
+        else if(roll < 85) return MOB_WOLF;
+        else return MOB_SLIME;
+    }
 }
