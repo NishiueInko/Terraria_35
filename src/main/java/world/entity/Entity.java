@@ -1,0 +1,90 @@
+package world.entity;
+
+import world.World;
+
+/** Thực thể có hitbox chữ nhật, vận tốc và va chạm với lưới địa hình. */
+public abstract class Entity {
+    /** Biên tốc độ rơi thấp hơn một ô mỗi tick để tránh xuyên qua ô. */
+    private static final float MAX_FALL_SPEED = 14f;
+    /** Gia tốc rơi tính bằng pixel trên tick bình phương. */
+    private static final float GRAVITY = 0.55f;
+    /** Dung sai để mép phải và đáy vừa chạm không bị tính là chồng lấp. */
+    private static final float EDGE = 0.002f;
+
+    protected final int width, height;
+    protected float x, y, vx, vy;
+    protected boolean onGround;
+
+    /** Ghi nhận kích thước cố định và tọa độ góc trên trái. */
+    protected Entity(int width, int height, float x, float y) {
+        this.width = width;
+        this.height = height;
+        this.x = x;
+        this.y = y;
+    }
+
+    /** Cập nhật trọng lực và giải va chạm độc lập theo từng trục. */
+    protected final void moveAndCollide(World world) {
+        x += vx;
+        if (vx != 0) {
+            int lead = vx > 0 ? tile(x + width - EDGE) : tile(x);
+            for (int row = tile(y); row <= tile(y + height - EDGE); row++) {
+                if (world.isSolid(lead, row)) {
+                    x = vx > 0 ? lead * World.TILE_SIZE - width : (lead + 1) * World.TILE_SIZE;
+                    vx = 0;
+                    break;
+                }
+            }
+        }
+
+        vy = Math.min(vy + GRAVITY, MAX_FALL_SPEED);
+        y += vy;
+        onGround = false;
+        int lead = vy >= 0 ? tile(y + height - EDGE) : tile(y);
+        for (int col = tile(x); col <= tile(x + width - EDGE); col++) {
+            if (world.isSolid(col, lead)) {
+                onGround = vy >= 0;
+                y = onGround ? lead * World.TILE_SIZE - height : (lead + 1) * World.TILE_SIZE;
+                vy = 0;
+                break;
+            }
+        }
+        if (y < 0) {
+            y = 0;
+            vy = 0;
+        } else if (y >= World.PIXEL_HEIGHT - height) {
+            y = World.PIXEL_HEIGHT - height;
+            vy = 0;
+            onGround = true;
+        }
+        x = Math.max(0, Math.min(World.PIXEL_WIDTH - width, x));
+    }
+
+    /** Đổi tọa độ pixel sang chỉ số lưới, kể cả khi vượt biên trên. */
+    private static int tile(float pixel) {
+        return (int) Math.floor(pixel / World.TILE_SIZE);
+    }
+
+    /** Kiểm tra phần giao có diện tích dương, cho phép hai mép áp sát. */
+    public final boolean overlapsTile(int tx, int ty) {
+        int left = tx * World.TILE_SIZE;
+        int top = ty * World.TILE_SIZE;
+        return x < left + World.TILE_SIZE && x + width > left
+            && y < top + World.TILE_SIZE && y + height > top;
+    }
+
+    /** Trả hoành độ tâm hitbox. */
+    public final float centerX() { return x + width * 0.5f; }
+
+    /** Trả tung độ tâm hitbox. */
+    public final float centerY() { return y + height * 0.5f; }
+
+    /** Trả tọa độ mép trên hitbox. */
+    public final float y() { return y; }
+
+    /** Trả tọa độ mép dưới hitbox để căn chân sprite. */
+    public final float bottom() { return y + height; }
+
+    /** Trả trạng thái chạm đất của tick gần nhất. */
+    public final boolean onGround() { return onGround; }
+}

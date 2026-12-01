@@ -1,0 +1,30 @@
+﻿﻿This file is downloaded from https://downloads.khinsider.com/game-soundtracks/album/terraria-official-soundtrack-volume-4-2020
+
+Name: Terraria Soundtrack Volume 4
+
+Alternative Titles:
+Terraria, Vol. 4 (Original Soundtrack)
+
+Year: 2020
+Catalog Number: N/A
+Platforms: 3DS, Android, iOS, Linux, MacOS, PS Vita, PS3, PS4, Steam, Wii U, Windows, Xbox 360, Xbox One
+Published by: Re-Logic
+
+Published on site: 8th of June, 2025
+
+Change Log: 
+
+2025-06-08: 
+Update to lossless audio.
+
+2023-11-01: 
+Removed fake FLAC files
+
+2023-04-17: 
+Previous version didn't upload correctly.
+
+2023-04-15: 
+1. Flac Lossless.
+2. PNG Cover.
+3. Other Metadata Changes.
+

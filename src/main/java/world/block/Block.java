@@ -1,0 +1,44 @@
+package world.block;
+
+import client.AssetManager;
+import java.awt.Graphics2D;
+import java.awt.image.BufferedImage;
+import world.World;
+
+/** Đại diện dùng chung cho mỗi loại ô, độc lập với vị trí trên bản đồ. */
+public abstract class Block {
+    /** Thứ tự phần tử trùng với mã byte trong bản đồ. */
+    private static final Block[] REGISTRY = {
+        new AirBlock(), new GrassBlock(), new DirtBlock(), new StoneBlock()
+    };
+
+    /** Tra đối tượng dùng chung cho mã do bản đồ quản lý. */
+    public static Block getById(byte id) {
+        return REGISTRY[id];
+    }
+
+    /** Cho biết ô có cản va chạm hay không. */
+    public abstract boolean isSolid();
+
+    /** Cho biết người chơi có thể đào ô hay không. */
+    public abstract boolean isBreakable();
+
+    /** Vẽ khối theo bốn ô kề. */
+    public abstract void render(Graphics2D g, AssetManager assets, int mask, int x, int y);
+
+    /** Trả biểu tượng đã tạo trước cho thanh chọn nhanh. */
+    public abstract BufferedImage icon(AssetManager assets);
+
+    /** Vẽ một biến thể đã tạo đúng kích thước hiển thị. */
+    protected final void drawTile(Graphics2D g, AssetManager assets, byte id, int mask, int x, int y) {
+        g.drawImage(assets.tile(id, mask), x, y, null);
+    }
+
+    /** Gán các bit theo thứ tự trên, phải, dưới, trái. */
+    public static int mask(World world, int x, int y) {
+        return (world.isSolid(x, y - 1) ? 1 : 0)
+            | (world.isSolid(x + 1, y) ? 2 : 0)
+            | (world.isSolid(x, y + 1) ? 4 : 0)
+            | (world.isSolid(x - 1, y) ? 8 : 0);
+    }
+}
