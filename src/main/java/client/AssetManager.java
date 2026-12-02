@@ -52,7 +52,7 @@ public final class AssetManager {
     private final BufferedImage[][] tiles = new BufferedImage[Block.count()][TILE_COORDS.length];
     private final BufferedImage[] walls = new BufferedImage[3];
     private final BufferedImage[] itemIcons = new BufferedImage[Lootable.ITEM_SHADOW_LEGGINGS + 1];
-    private final BufferedImage[][] mobSprites = new BufferedImage[4][2];
+    private final BufferedImage[][] mobSprites = new BufferedImage[7][2];
     private final BufferedImage[] player = new BufferedImage[20];
     private final BufferedImage[] swing = new BufferedImage[4];
     private final BufferedImage sky, daySky, mountains, target, craftIcon, treeTop;
@@ -211,7 +211,7 @@ public final class AssetManager {
         itemIcons[Lootable.ITEM_GOLD_SWORD] = fitIcon(loadImage("Item_3520.png"));
     }
 
-    /** Nạp và cắt 2 khung hoạt ảnh cho Bunny, Slime, Zombie và Wolf (lật ngang quay sang phải). */
+    /** Nạp và cắt hai khung hoạt ảnh cho mỗi loài mob thường. */
     private void loadMobSprites() {
         BufferedImage bunny = loadImage("NPC_46.png");
         mobSprites[TimePhase.MOB_BUNNY][0] = cropFrame(bunny, 7, 0, 32, 27, true);
@@ -230,6 +230,18 @@ public final class AssetManager {
         BufferedImage wolf = loadImage("NPC_47.png");
         mobSprites[TimePhase.MOB_WOLF][0] = cropFrame(wolf, 7, 4, 38, 32, true);
         mobSprites[TimePhase.MOB_WOLF][1] = cropFrame(wolf, 7, 5, 38, 32, true);
+
+        BufferedImage eye = loadImage("NPC_2.png");
+        mobSprites[TimePhase.MOB_DEMON_EYE][0] = cropFrame(eye, 2, 0, 38, 24, true);
+        mobSprites[TimePhase.MOB_DEMON_EYE][1] = cropFrame(eye, 2, 1, 38, 24, true);
+
+        BufferedImage bat = loadImage("NPC_49.png");
+        mobSprites[TimePhase.MOB_CAVE_BAT][0] = cropFrame(bat, 5, 0, 34, 26, true);
+        mobSprites[TimePhase.MOB_CAVE_BAT][1] = cropFrame(bat, 5, 2, 34, 26, true);
+
+        BufferedImage caster = loadImage("NPC_32.png");
+        mobSprites[TimePhase.MOB_DARK_CASTER][0] = cropFrame(caster, 6, 0, 36, 48, true);
+        mobSprites[TimePhase.MOB_DARK_CASTER][1] = cropFrame(caster, 6, 1, 36, 48, true);
     }
 
     /** Ghép sẵn 20 khung di chuyển và 4 khung vung tay từ bộ sprite nhân vật và giáp Terraria. */
@@ -397,7 +409,7 @@ public final class AssetManager {
         return lightShades[Math.max(0, Math.min(LightMap.MAX_LIGHT, level))];
     }
 
-    /** Lấy sprite sinh vật theo mã loài (0..3) và khung hoạt ảnh (0..1). */
+    /** Lấy sprite mob thường theo mã loài (0..6) và khung hoạt ảnh (0..1). */
     public BufferedImage mobSprite(byte mobId, int frame) { return mobSprites[mobId][frame & 1]; }
 
     /** Lấy sprite ghép sẵn của người chơi theo trạng thái hoạt ảnh. */

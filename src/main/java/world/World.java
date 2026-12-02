@@ -12,6 +12,9 @@ import world.block.ToolType;
 import world.block.TorchBlock;
 import world.block.TreeTrunkBlock;
 import world.entity.BunnyMob;
+import world.entity.CaveBatMob;
+import world.entity.DarkCasterMob;
+import world.entity.DemonEyeMob;
 import world.entity.DroppedItem;
 import world.entity.Mob;
 import world.entity.Player;
@@ -20,6 +23,7 @@ import world.entity.SlimeMob;
 import world.entity.ZombieMob;
 import world.entity.WolfMob;
 import world.item.Item;
+import world.time.TimePhase;
 import world.time.WorldTime;
 import world.wall.AirWall;
 import world.wall.StoneWall;
@@ -32,9 +36,11 @@ public final class World {
     /** Kích thước biên thế giới tính bằng pixel. */
     public static final int PIXEL_WIDTH = WIDTH * TILE_SIZE, PIXEL_HEIGHT = HEIGHT * TILE_SIZE;
     /** Dung lượng pool vật phẩm rơi, pool sinh vật, giới hạn sinh vật hoạt động và pool rương. */
-    public static final int DROP_POOL_SIZE = 128, MOB_POOL_SIZE = 32, MAX_ACTIVE_MOBS = 12, CHEST_POOL_SIZE = 16;
+    public static final int DROP_POOL_SIZE = 128, MOB_POOL_SIZE = 48, MAX_ACTIVE_MOBS = 14, CHEST_POOL_SIZE = 16;
     /** Chu kỳ sinh quái (tick) và khoảng cách sinh/thu hồi tính theo ô. */
     private static final int SPAWN_INTERVAL = 150, SPAWN_MIN_TILES = 24, SPAWN_MAX_TILES = 42;
+    /** Khoảng cách sinh quái hang động tính theo ô. */
+    private static final int CAVE_SPAWN_MIN_TILES = 16, CAVE_SPAWN_MAX_TILES = 30;
     private static final float DESPAWN_PIXELS = 65f * TILE_SIZE;
 
     private final byte[] tiles = new byte[WIDTH * HEIGHT];
@@ -60,6 +66,15 @@ public final class World {
             mobPool[8 + i] = new SlimeMob();
             mobPool[16 + i] = new ZombieMob();
             mobPool[24 + i] = new WolfMob();
+        }
+        for (int i = 32; i < 38; i++) {
+            mobPool[i] = new DemonEyeMob();
+        }
+        for (int i = 38; i < 43; i++) {
+            mobPool[i] = new CaveBatMob();
+        }
+        for (int i = 43; i < MOB_POOL_SIZE; i++) {
+            mobPool[i] = new DarkCasterMob();
         }
         for (int i = 0; i < CHEST_POOL_SIZE; i++) {
             chests[i] = new ChestStorage();
@@ -537,9 +552,14 @@ public final class World {
         lightMap.updateIfNeeded(this);
     }
 
-    /** Thử sinh một Mob phù hợp pha thời gian trên mặt đất cách người chơi 24..42 ô. */
+    /** Thử sinh quái hang động hoặc quái mặt đất theo độ sâu và pha thời gian. */
     private void trySpawnMob(Player player) {
-        byte mobId = time.phase().selectSpawnMobId(nextInt(100));
+        int playerCol = (int) (player.centerX() / TILE_SIZE);
+        int playerRow = (int) (player.centerY() / TILE_SIZE);
+        boolean inCave = playerRow > surfaceY(playerCol) + 10;
+        int roll = nextInt(100);
+        byte mobId = inCave ? (roll < 55 ? TimePhase.MOB_CAVE_BAT : TimePhase.MOB_DARK_CASTER)
+            : time.phase().selectSpawnMobId(roll);
         Mob candidate = null;
         for (int i = 0; i < MOB_POOL_SIZE; i++) {
             if (!mobPool[i].isActive() && mobPool[i].mobTypeId() == mobId) {
@@ -551,8 +571,9 @@ public final class World {
             return;
         }
         int side = nextInt(2) == 0 ? -1 : 1;
-        int dist = SPAWN_MIN_TILES + nextInt(SPAWN_MAX_TILES - SPAWN_MIN_TILES + 1);
-        int playerCol = (int) (player.centerX() / TILE_SIZE);
+        int minDist = inCave ? CAVE_SPAWN_MIN_TILES : SPAWN_MIN_TILES;
+        int maxDist = inCave ? CAVE_SPAWN_MAX_TILES : SPAWN_MAX_TILES;
+        int dist = minDist + nextInt(maxDist - minDist + 1);
         int col = playerCol + side * dist;
         if (col < 2 || col >= WIDTH - 2) {
             col = playerCol - side * dist;
@@ -560,10 +581,42 @@ public final class World {
                 return;
             }
         }
+        float spawnX = col * TILE_SIZE + (TILE_SIZE - candidate.width()) * 0.5f;
+        if (inCave) {
+            int verticalReach = (int) Math.sqrt(maxDist * maxDist - dist * dist);
+            trySpawnCaveMob(candidate, col, spawnX, playerRow, verticalReach);
+            return;
+        }
+        if (mobId == TimePhase.MOB_DEMON_EYE) {
+            int row = surfaceY(col) - 8 - nextInt(6);
+            if (!isSolid(col, row)) {
+                candidate.spawnAt(spawnX, row * TILE_SIZE);
+            }
+            return;
+        }
         for (int row = 2; row < HEIGHT; row++) {
             if (isSolid(col, row) && !isSolid(col, row - 1) && !isSolid(col, row - 2)) {
-                candidate.spawnAt(col * TILE_SIZE + (TILE_SIZE - candidate.width()) * 0.5f,
-                    row * TILE_SIZE - candidate.height());
+                candidate.spawnAt(spawnX, row * TILE_SIZE - candidate.height());
+                return;
+            }
+        }
+    }
+
+    /** Tìm ô vừa hitbox dưới mặt đất trong bán kính sinh quái hang. */
+    private void trySpawnCaveMob(Mob candidate, int col, float spawnX, int playerRow, int verticalReach) {
+        int firstRow = Math.max(surfaceY(col) + 1, playerRow - verticalReach);
+        int lastRow = Math.min(HEIGHT - 2, playerRow + verticalReach);
+        boolean bat = candidate.mobTypeId() == TimePhase.MOB_CAVE_BAT;
+        for (int row = firstRow; row <= lastRow; row++) {
+            if (isSolid(col, row)) {
+                continue;
+            }
+            if (bat) {
+                candidate.spawnAt(spawnX, row * TILE_SIZE + (TILE_SIZE - candidate.height()) * 0.5f);
+                return;
+            }
+            if (!isSolid(col, row - 1) && isSolid(col, row + 1)) {
+                candidate.spawnAt(spawnX, (row + 1) * TILE_SIZE - candidate.height());
                 return;
             }
         }

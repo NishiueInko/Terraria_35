@@ -39,38 +39,46 @@ public abstract class Entity {
 
     /** Cập nhật trọng lực, va chạm rắn và va chạm một chiều với PlatformBlock. */
     protected final void moveAndCollide(World world, boolean dropThrough) {
+        moveAndCollide(world, dropThrough, false);
+    }
+
+    /** Dùng chung va chạm theo trục, bật lại vận tốc khi đang bay. */
+    protected final void moveAndCollide(World world, boolean dropThrough, boolean flying) {
         x += vx;
         if (vx != 0) {
             int lead = vx > 0 ? tile(x + width - EDGE) : tile(x);
             for (int row = tile(y); row <= tile(y + height - EDGE); row++) {
                 if (world.isSolid(lead, row)) {
                     x = vx > 0 ? lead * World.TILE_SIZE - width : (lead + 1) * World.TILE_SIZE;
-                    vx = 0;
+                    vx = flying ? -vx * 0.5f : 0;
                     break;
                 }
             }
         }
 
         float prevBottom = y + height;
-        vy = Math.min(vy + GRAVITY, MAX_FALL_SPEED);
+        if (!flying) {
+            vy = Math.min(vy + GRAVITY, MAX_FALL_SPEED);
+        }
         y += vy;
         onGround = false;
-        int lead = vy >= 0 ? tile(y + height - EDGE) : tile(y);
+        boolean downward = vy >= 0;
+        int lead = downward ? tile(y + height - EDGE) : tile(y);
         for (int col = tile(x); col <= tile(x + width - EDGE); col++) {
             boolean hit = world.isSolid(col, lead)
-                || (vy >= 0 && !dropThrough && world.isPlatform(col, lead)
+                || (downward && !dropThrough && world.isPlatform(col, lead)
                     && prevBottom <= lead * World.TILE_SIZE + 1f);
             if (hit) {
-                onGround = vy >= 0;
-                y = onGround ? lead * World.TILE_SIZE - height : (lead + 1) * World.TILE_SIZE;
-                vy = 0;
+                onGround = !flying && downward;
+                y = downward ? lead * World.TILE_SIZE - height : (lead + 1) * World.TILE_SIZE;
+                vy = flying ? -vy * 0.5f : 0;
                 break;
             }
         }
         if (y < 0) {
             y = 0;
             vy = 0;
-        } else if (y >= World.PIXEL_HEIGHT - height) {
+        } else if (!flying && y >= World.PIXEL_HEIGHT - height) {
             y = World.PIXEL_HEIGHT - height;
             vy = 0;
             onGround = true;

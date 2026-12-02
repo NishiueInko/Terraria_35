@@ -55,6 +55,10 @@ public final class EndToEndGameLoopTest {
             for (int tick = 0; tick < 320; tick++) {
                 world.updateWorld(player);
             }
+            // Đặt ba quái mới trong vùng nhìn để kiểm tra đường vẽ sprite thật.
+            world.mobAt(32).spawnAt(player.x() - 120f, player.y() - 80f);
+            world.mobAt(38).spawnAt(player.x() + 80f, player.y() - 60f);
+            world.mobAt(43).spawnAt(player.x() + 140f, player.y());
             renderer.render(g, world, player, camera, -1, -1, false, false, -1, -1, -1);
         } finally {
             g.dispose();

@@ -57,8 +57,24 @@ public abstract class Mob extends LivingEntity implements Lootable {
             aggroTicks--;
         }
         behavior.tickAI(this, world, player);
-        moveAndCollide(world);
+        move(world);
         animTicks = (vx != 0 || !onGround) ? (animTicks + 1) % 24 : 0;
+    }
+
+    /** Di chuyển trên mặt đất mặc định cho các mob đi bộ. */
+    protected void move(World world) {
+        moveAndCollide(world);
+    }
+
+    /** Bay không trọng lực, tùy chọn xuyên khối và luôn giữ trong biên bản đồ. */
+    protected final void moveFlying(World world, boolean noclip) {
+        if (noclip) {
+            x = Math.max(0, Math.min(World.PIXEL_WIDTH - width, x + vx));
+            y = Math.max(0, Math.min(World.PIXEL_HEIGHT - height, y + vy));
+            onGround = false;
+        } else {
+            moveAndCollide(world, true, true);
+        }
     }
 
     /** Chuyển nhịp đi tuần tuần tự (đứng, trái, phải) không cấp phát bộ nhớ. */
@@ -77,6 +93,14 @@ public abstract class Mob extends LivingEntity implements Lootable {
             if (desiredVx != 0) {
                 facingRight = desiredVx > 0;
             }
+        }
+    }
+
+    /** Áp vận tốc bay theo hai trục nếu không đang bị đẩy lùi. */
+    public final void applyFlyIntent(float desiredVx, float desiredVy) {
+        applyHorizontalIntent(desiredVx);
+        if (!inKnockback()) {
+            vy = desiredVy;
         }
     }
 
@@ -116,6 +140,17 @@ public abstract class Mob extends LivingEntity implements Lootable {
 
     /** Trả bộ đếm nhịp AI hiện tại. */
     public final int aiTimer() { return aiTimer; }
+
+    /** Đặt lại bộ đếm nhịp của chiến lược AI. */
+    public final void setAiTimer(int ticks) { aiTimer = ticks; }
+
+    /** Giảm bộ đếm nhịp nếu còn dương và trả số tick còn lại. */
+    public final int decAiTimer() {
+        if (aiTimer > 0) {
+            aiTimer--;
+        }
+        return aiTimer;
+    }
 
     /** Trả sát thương chạm hiệu lực (lớp trung lập ghi đè về 0 khi chưa bị khiêu khích). */
     public int effectiveContactDamage() { return contactDamage; }

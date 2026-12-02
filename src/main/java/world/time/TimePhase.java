@@ -4,6 +4,8 @@ package world.time;
 public abstract class TimePhase {
     /** Mã loại sinh vật dùng chung cho bảng sinh quái theo pha thời gian. */
     public static final byte MOB_BUNNY = 0, MOB_SLIME = 1, MOB_ZOMBIE = 2, MOB_WOLF = 3;
+    /** Mã quái bay, quái hang động và Boss dùng chung với bảng sprite. */
+    public static final byte MOB_DEMON_EYE = 4, MOB_CAVE_BAT = 5, MOB_DARK_CASTER = 6, MOB_EYE_OF_CTHULHU = 7;
 
     /** Chỉ các lớp pha cụ thể trong package khởi tạo. */
     protected TimePhase() {}
