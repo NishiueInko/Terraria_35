@@ -69,6 +69,18 @@ public final class Projectile {
                 }
             }
         }
+        EyeOfCthulhuBoss boss = world.boss();
+        if (boss != lastHitTarget && boss.isActive() && !boss.isRetreating() && !player.isDead()
+                && world.time().phase().isNight() && boss.overlapsBox(x, y, width, height)
+                && boss.takeDamage(damage, kx, -2.5f)) {
+            lastHitTarget = boss;
+            if (boss.isDead()) {
+                world.onBossDefeated();
+            }
+            if (--pierceLeft <= 0) {
+                lifeTicks = 0;
+            }
+        }
     }
 
     /** Cho biết đạn còn tồn tại trong thế giới. */

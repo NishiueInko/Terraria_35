@@ -8,7 +8,7 @@ import world.item.Item;
 
 /** Lớp trừu tượng Flyweight đóng gói công thức chế tạo và bảng đăng ký tĩnh REGISTRY. */
 public abstract class Recipe implements Craftable {
-    /** Danh sách 15 công thức Giai đoạn 1 — thêm công thức mới chỉ cần thêm 1 dòng tại đây. */
+    /** Bảng 37 công thức theo thứ tự thiết kế, giữ 15 mục đầu của Giai đoạn 1. */
     private static final Recipe[] REGISTRY = {
             new HandRecipe(Lootable.ITEM_DIRT_WALL, 4, Lootable.ITEM_DIRT, 1),
             new HandRecipe(Lootable.ITEM_STONE_WALL, 4, Lootable.ITEM_STONE, 1),
@@ -24,7 +24,29 @@ public abstract class Recipe implements Craftable {
             new StationRecipe(WorkbenchBlock.ID, Lootable.ITEM_IRON_PICKAXE, 1, Lootable.ITEM_IRON_ORE, 6, Lootable.ITEM_WOOD, 3),
             new StationRecipe(WorkbenchBlock.ID, Lootable.ITEM_IRON_SWORD, 1, Lootable.ITEM_IRON_ORE, 6, Lootable.ITEM_WOOD, 2),
             new StationRecipe(WorkbenchBlock.ID, Lootable.ITEM_GOLD_PICKAXE, 1, Lootable.ITEM_GOLD_ORE, 6, Lootable.ITEM_WOOD, 3),
-            new StationRecipe(WorkbenchBlock.ID, Lootable.ITEM_GOLD_SWORD, 1, Lootable.ITEM_GOLD_ORE, 6, Lootable.ITEM_WOOD, 2)
+            new StationRecipe(WorkbenchBlock.ID, Lootable.ITEM_GOLD_SWORD, 1, Lootable.ITEM_GOLD_ORE, 6, Lootable.ITEM_WOOD, 2),
+            new HandRecipe(Lootable.ITEM_WOODEN_ARROW, 15, Lootable.ITEM_WOOD, 1, Lootable.ITEM_STONE, 1),
+            new StationRecipe(WorkbenchBlock.ID, Lootable.ITEM_WOODEN_BOW, 1, Lootable.ITEM_WOOD, 8),
+            new StationRecipe(WorkbenchBlock.ID, Lootable.ITEM_COPPER_BOW, 1, Lootable.ITEM_COPPER_ORE, 6, Lootable.ITEM_WOOD, 2),
+            new StationRecipe(WorkbenchBlock.ID, Lootable.ITEM_IRON_BOW, 1, Lootable.ITEM_IRON_ORE, 6, Lootable.ITEM_WOOD, 2),
+            new StationRecipe(WorkbenchBlock.ID, Lootable.ITEM_GOLD_BOW, 1, Lootable.ITEM_GOLD_ORE, 6, Lootable.ITEM_WOOD, 2),
+            new StationRecipe(WorkbenchBlock.ID, Lootable.ITEM_AMETHYST_STAFF, 1, Lootable.ITEM_COPPER_ORE, 6, Lootable.ITEM_AMETHYST, 4),
+            new StationRecipe(WorkbenchBlock.ID, Lootable.ITEM_RUBY_STAFF, 1, Lootable.ITEM_GOLD_ORE, 6, Lootable.ITEM_RUBY, 4),
+            new StationRecipe(WorkbenchBlock.ID, Lootable.ITEM_COPPER_HELMET, 1, Lootable.ITEM_COPPER_ORE, 5),
+            new StationRecipe(WorkbenchBlock.ID, Lootable.ITEM_COPPER_CHESTPLATE, 1, Lootable.ITEM_COPPER_ORE, 8),
+            new StationRecipe(WorkbenchBlock.ID, Lootable.ITEM_COPPER_LEGGINGS, 1, Lootable.ITEM_COPPER_ORE, 6),
+            new StationRecipe(WorkbenchBlock.ID, Lootable.ITEM_IRON_HELMET, 1, Lootable.ITEM_IRON_ORE, 5),
+            new StationRecipe(WorkbenchBlock.ID, Lootable.ITEM_IRON_CHESTPLATE, 1, Lootable.ITEM_IRON_ORE, 8),
+            new StationRecipe(WorkbenchBlock.ID, Lootable.ITEM_IRON_LEGGINGS, 1, Lootable.ITEM_IRON_ORE, 6),
+            new StationRecipe(WorkbenchBlock.ID, Lootable.ITEM_GOLD_HELMET, 1, Lootable.ITEM_GOLD_ORE, 5),
+            new StationRecipe(WorkbenchBlock.ID, Lootable.ITEM_GOLD_CHESTPLATE, 1, Lootable.ITEM_GOLD_ORE, 8),
+            new StationRecipe(WorkbenchBlock.ID, Lootable.ITEM_GOLD_LEGGINGS, 1, Lootable.ITEM_GOLD_ORE, 6),
+            new StationRecipe(WorkbenchBlock.ID, Lootable.ITEM_BOSS_EYE, 1, Lootable.ITEM_LENS, 6),
+            new StationRecipe(WorkbenchBlock.ID, Lootable.ITEM_DEMON_BOW, 1, Lootable.ITEM_DEMONITE_ORE, 8),
+            new StationRecipe(WorkbenchBlock.ID, Lootable.ITEM_LIGHTS_BANE, 1, Lootable.ITEM_DEMONITE_ORE, 10),
+            new StationRecipe(WorkbenchBlock.ID, Lootable.ITEM_SHADOW_HELMET, 1, Lootable.ITEM_DEMONITE_ORE, 8),
+            new StationRecipe(WorkbenchBlock.ID, Lootable.ITEM_SHADOW_CHESTPLATE, 1, Lootable.ITEM_DEMONITE_ORE, 12),
+            new StationRecipe(WorkbenchBlock.ID, Lootable.ITEM_SHADOW_LEGGINGS, 1, Lootable.ITEM_DEMONITE_ORE, 10)
     };
 
     private final byte resultId;

@@ -16,6 +16,7 @@ import world.entity.CaveBatMob;
 import world.entity.DarkCasterMob;
 import world.entity.DemonEyeMob;
 import world.entity.DroppedItem;
+import world.entity.EyeOfCthulhuBoss;
 import world.entity.Mob;
 import world.entity.Player;
 import world.entity.ProjectilePool;
@@ -49,6 +50,7 @@ public final class World {
     private final LightMap lightMap = new LightMap();
     private final DroppedItem[] drops = new DroppedItem[DROP_POOL_SIZE];
     private final Mob[] mobPool = new Mob[MOB_POOL_SIZE];
+    private final EyeOfCthulhuBoss boss = new EyeOfCthulhuBoss();
     private final ProjectilePool projectiles = new ProjectilePool();
     private final ChestStorage[] chests = new ChestStorage[CHEST_POOL_SIZE];
     private int activeChestIndex = -1;
@@ -508,7 +510,35 @@ public final class World {
                 }
             }
         }
+        if (boss.isActive() && !boss.isRetreating() && time.phase().isNight()
+                && boss.overlapsBox(boxX, boxY, boxW, boxH) && boss.takeDamage(damage, knockbackX, knockbackY)) {
+            hits++;
+            if (boss.isDead()) {
+                onBossDefeated();
+            }
+        }
         return hits;
+    }
+
+    /** Triệu hồi Boss phía trên người chơi khi trời tối và chưa có Boss hoạt động. */
+    public boolean summonBoss(Player player) {
+        if (!time.phase().isNight() || boss.isActive()) {
+            return false;
+        }
+        boss.spawnAt(player.centerX() - boss.width() * 0.5f, Math.max(32f, player.y() - 12f * TILE_SIZE));
+        return true;
+    }
+
+    /** Rơi phần thưởng một lần khi Boss bị hạ trong trận rồi thu hồi Boss. */
+    public void onBossDefeated() {
+        if (!boss.isActive() || !boss.isDead() || boss.isRetreating()) {
+            return;
+        }
+        float x = boss.centerX(), y = boss.centerY();
+        spawnDrop(x, y, boss.lootItemId(), boss.lootCount());
+        spawnDrop(x, y, Lootable.ITEM_POTION, 3);
+        spawnDrop(x, y, Lootable.ITEM_WOODEN_ARROW, 10);
+        boss.deactivate();
     }
 
     /** Cập nhật thời gian, sinh/thu hồi Mob, va chạm chiến đấu và vật phẩm rơi mỗi tick. */
@@ -526,12 +556,20 @@ public final class World {
                 continue;
             }
             mob.update(this, player);
-            int damage = mob.effectiveContactDamage();
-            if (damage > 0 && mob.overlapsEntity(player)) {
-                float kx = player.centerX() >= mob.centerX() ? 4.5f : -4.5f;
-                player.takeDamage(damage, kx, -3.5f);
-            }
+            damageOnContact(mob, player);
             activeMobs++;
+        }
+        if (boss.isActive()) {
+            if (!time.phase().isNight() || player.isDead()) {
+                boss.startRetreat();
+            }
+            boss.update(this, player);
+            if (!boss.isRetreating()) {
+                damageOnContact(boss, player);
+                if (player.isDead()) {
+                    boss.startRetreat();
+                }
+            }
         }
         if (player.isDead()) {
             player.respawn(this);
@@ -550,6 +588,15 @@ public final class World {
             }
         }
         lightMap.updateIfNeeded(this);
+    }
+
+    /** Gây sát thương và đẩy người chơi ra xa sinh vật đang chạm. */
+    private static void damageOnContact(Mob mob, Player player) {
+        int damage = mob.effectiveContactDamage();
+        if (damage > 0 && mob.overlapsEntity(player)) {
+            float kx = player.centerX() >= mob.centerX() ? 4.5f : -4.5f;
+            player.takeDamage(damage, kx, -3.5f);
+        }
     }
 
     /** Thử sinh quái hang động hoặc quái mặt đất theo độ sâu và pha thời gian. */
@@ -683,6 +730,12 @@ public final class World {
 
     /** Trả phần tử sinh vật tại chỉ số index. */
     public Mob mobAt(int index) { return mobPool[index]; }
+
+    /** Cho biết Boss còn hoạt động, kể cả khi rút lui. */
+    public boolean isBossActive() { return boss.isActive(); }
+
+    /** Trả Boss được quản lý riêng khỏi pool sinh vật. */
+    public EyeOfCthulhuBoss boss() { return boss; }
 
     /** Trả pool đạn của thế giới để bắn và vẽ. */
     public ProjectilePool projectiles() { return projectiles; }

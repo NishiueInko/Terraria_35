@@ -9,6 +9,7 @@ import world.item.Armor.ArmorItem;
 import world.item.Armor.ArmorSlot;
 import world.item.Axe.AxeItem;
 import world.item.Bow.BowItem;
+import world.item.Consumable.BossSummonItem;
 import world.item.Consumable.FoodItem;
 import world.item.Consumable.PotionItem;
 import world.item.Hammer.HammerItem;
@@ -58,7 +59,7 @@ public abstract class Item implements Usable {
         new MaterialItem(Lootable.ITEM_LENS),
         new BlockItem(Lootable.ITEM_DEMONITE_ORE, OreBlock.DEMONITE_ID),
         new MaterialItem(Lootable.ITEM_WOODEN_ARROW),
-        null, // Ô dành cho vật phẩm triệu hồi Boss.
+        new BossSummonItem(),
         new BowItem(Lootable.ITEM_WOODEN_BOW, 22, 10, 3f, 11f),
         new BowItem(Lootable.ITEM_COPPER_BOW, 20, 14, 3.5f, 12f),
         new BowItem(Lootable.ITEM_IRON_BOW, 18, 19, 4f, 13f),

@@ -10,7 +10,7 @@ import world.crafting.Recipe;
 import world.entity.Mob;
 import world.entity.Player;
 
-/** Kiểm thử 4 ô trang bị khởi đầu, Rìu chặt cây, chuỗi Cuốc/Kiếm bậc Đồng→Sắt→Vàng và 15 công thức Crafting. */
+/** Kiểm thử trang bị khởi đầu, bậc công cụ và các công thức chế tạo cũ trong bảng 37 mục. */
 public final class TierAndCraftingTest {
     public static void main(String[] args) {
         World world = new World();
@@ -68,8 +68,8 @@ public final class TierAndCraftingTest {
             zombie.deactivate();
         }
 
-        // 5. Crafting: đúng 15 công thức, chế tay & chế tại Workbench.
-        assert Recipe.count() == 15 : "Phải có đúng 15 công thức, thực tế=" + Recipe.count();
+        // 5. Bảng có đúng 37 công thức và giữ các công thức cũ ở vị trí ban đầu.
+        assert Recipe.count() == 37 : "Phải có đúng 37 công thức, thực tế=" + Recipe.count();
         Player crafter = new Player(world);
         crafter.pickupItem(Lootable.ITEM_WOOD, 25, Player.MAX_STACK);
         crafter.pickupItem(Lootable.ITEM_GEL, 5, Player.MAX_STACK);

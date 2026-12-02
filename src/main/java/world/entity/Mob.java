@@ -26,7 +26,7 @@ public abstract class Mob extends LivingEntity implements Lootable {
     }
 
     /** Kích hoạt sinh vật tại tọa độ mới với đầy máu và bộ đếm AI sạch. */
-    public final void spawnAt(float px, float py) {
+    public void spawnAt(float px, float py) {
         restoreFullState(px, py);
         aggroTicks = 0;
         aiTimer = 0;
