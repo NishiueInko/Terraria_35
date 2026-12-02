@@ -22,12 +22,13 @@ public abstract class LivingEntity extends Entity implements Damageable {
         if (amount <= 0 || hurtTicks > 0 || isDead()) {
             return false;
         }
-        hp = Math.max(0, hp - amount);
+        int effective = mitigateDamage(amount);
+        hp = Math.max(0, hp - effective);
         hurtTicks = HURT_IMMUNITY_TICKS;
         knockbackTicks = KNOCKBACK_LOCK_TICKS;
         vx = knockbackX;
         vy = knockbackY;
-        onDamaged(amount);
+        onDamaged(effective);
         return true;
     }
 
@@ -82,4 +83,7 @@ public abstract class LivingEntity extends Entity implements Damageable {
 
     /** Điểm mở rộng để lớp con phản ứng ngay khi bị trúng đòn (ví dụ kích hoạt aggro). */
     protected void onDamaged(int amount) {}
+
+    /** Cho lớp con điều chỉnh sát thương sau khi đã kiểm tra miễn thương. */
+    protected int mitigateDamage(int amount) { return amount; }
 }

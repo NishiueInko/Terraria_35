@@ -51,7 +51,7 @@ public final class AssetManager {
 
     private final BufferedImage[][] tiles = new BufferedImage[Block.count()][TILE_COORDS.length];
     private final BufferedImage[] walls = new BufferedImage[3];
-    private final BufferedImage[] itemIcons = new BufferedImage[Lootable.ITEM_GOLD_SWORD + 1];
+    private final BufferedImage[] itemIcons = new BufferedImage[Lootable.ITEM_SHADOW_LEGGINGS + 1];
     private final BufferedImage[][] mobSprites = new BufferedImage[4][2];
     private final BufferedImage[] player = new BufferedImage[20];
     private final BufferedImage[] swing = new BufferedImage[4];
@@ -380,7 +380,7 @@ public final class AssetManager {
     /** Lấy họa tiết tường nền theo mã tường (1..2). */
     public BufferedImage wall(byte id) { return walls[id]; }
 
-    /** Lấy biểu tượng 24x24 của vật phẩm theo mã (1..14). */
+    /** Trả biểu tượng 24x24 theo mã vật phẩm, hoặc null nếu chưa nạp ảnh. */
     public BufferedImage itemIcon(byte itemId) { return itemIcons[itemId]; }
 
     /** Lấy biểu tượng tiêu đề bảng chế tạo 24x24. */

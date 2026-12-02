@@ -46,6 +46,7 @@ public final class EndToEndGameLoopTest {
                 camera.follow(player, world);
             }
             assert player.selectedSlot() == 2 && player.selectedItemId() == Lootable.ITEM_SWORD;
+            player.setHotbarSlot(4, Lootable.ITEM_SHADOW_LEGGINGS, 1);
             renderer.render(g, world, player, camera, World.WIDTH / 2, world.surfaceY(World.WIDTH / 2), true, false, -1, 100, 100);
             renderer.render(g, world, player, camera, -1, -1, false, true, -1, 40, 130);
             renderer.render(g, world, player, camera, -1, -1, false, false, 0, 40, 130);

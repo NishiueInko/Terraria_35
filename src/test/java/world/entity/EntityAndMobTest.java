@@ -1,5 +1,6 @@
 package world.entity;
 
+import world.Inventory;
 import world.Lootable;
 import world.World;
 
@@ -14,11 +15,11 @@ public final class EntityAndMobTest {
             && player.hotbarItemId(2) == Lootable.ITEM_SWORD
             && player.hotbarItemId(3) == Lootable.ITEM_AXE;
 
-        // Review Focus #3: Tràn stack 999 và kín 9 ô hotbar phải giữ lại phần dư trên DroppedItem
+        // Kín 36 ô túi phải giữ lại phần dư trên DroppedItem.
         assert player.pickupItem(Lootable.ITEM_DIRT, 1005, Player.MAX_STACK) == 0;
         assert player.hotbarCount(4) == 999 && player.hotbarCount(5) == 6;
-        for (int slot = 6; slot < Player.HOTBAR_SIZE; slot++) {
-            player.pickupItem((byte) (10 + slot), 1, 1);
+        for (int slot = 6; slot < Inventory.BAG_SIZE; slot++) {
+            player.setBagSlot(slot, Lootable.ITEM_WOOD, 1);
         }
         DroppedItem drop = new DroppedItem();
         drop.spawn(player.centerX(), player.centerY(), Lootable.ITEM_STONE, 5);

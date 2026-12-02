@@ -4,6 +4,8 @@ import client.AssetManager;
 import java.awt.image.BufferedImage;
 import world.Lootable;
 import world.block.*;
+import world.item.Armor.ArmorItem;
+import world.item.Armor.ArmorSlot;
 import world.item.Axe.AxeItem;
 import world.item.Consumable.FoodItem;
 import world.item.Consumable.PotionItem;
@@ -16,7 +18,7 @@ import world.wall.StoneWall;
 
 /** Đại diện Flyweight gốc cho vật phẩm, công cụ, vũ khí và vật liệu đặt lưới. */
 public abstract class Item implements Usable {
-    /** Bảng tra tĩnh khớp chính xác chỉ số Lootable.ITEM_NONE..ITEM_GOLD_SWORD (0..28). */
+    /** Bảng tra tĩnh theo chỉ số vật phẩm (0..54). */
     private static final Item[] REGISTRY = {
         null,
         new PickaxeItem(),
@@ -46,7 +48,21 @@ public abstract class Item implements Usable {
         new PickaxeItem(Lootable.ITEM_IRON_PICKAXE, 8, 30),
         new PickaxeItem(Lootable.ITEM_GOLD_PICKAXE, 7, 40),
         new SwordItem(Lootable.ITEM_COPPER_SWORD, 13, 20, 6.0f),
-        new SwordItem(Lootable.ITEM_GOLD_SWORD, 11, 38, 7.0f)
+        new SwordItem(Lootable.ITEM_GOLD_SWORD, 11, 38, 7.0f),
+        null, null, null, null, null, null, null, // 29..35
+        null, null, null, null, null, null, null, // 36..42
+        new ArmorItem(Lootable.ITEM_COPPER_HELMET, ArmorSlot.HELMET, 1),
+        new ArmorItem(Lootable.ITEM_COPPER_CHESTPLATE, ArmorSlot.CHESTPLATE, 2),
+        new ArmorItem(Lootable.ITEM_COPPER_LEGGINGS, ArmorSlot.LEGGINGS, 1),
+        new ArmorItem(Lootable.ITEM_IRON_HELMET, ArmorSlot.HELMET, 2),
+        new ArmorItem(Lootable.ITEM_IRON_CHESTPLATE, ArmorSlot.CHESTPLATE, 3),
+        new ArmorItem(Lootable.ITEM_IRON_LEGGINGS, ArmorSlot.LEGGINGS, 2),
+        new ArmorItem(Lootable.ITEM_GOLD_HELMET, ArmorSlot.HELMET, 4),
+        new ArmorItem(Lootable.ITEM_GOLD_CHESTPLATE, ArmorSlot.CHESTPLATE, 5),
+        new ArmorItem(Lootable.ITEM_GOLD_LEGGINGS, ArmorSlot.LEGGINGS, 4),
+        new ArmorItem(Lootable.ITEM_SHADOW_HELMET, ArmorSlot.HELMET, 6),
+        new ArmorItem(Lootable.ITEM_SHADOW_CHESTPLATE, ArmorSlot.CHESTPLATE, 7),
+        new ArmorItem(Lootable.ITEM_SHADOW_LEGGINGS, ArmorSlot.LEGGINGS, 6)
     };
 
     private final byte id;
@@ -67,7 +83,7 @@ public abstract class Item implements Usable {
     /** Trả mã byte duy nhất của vật phẩm. */
     public final byte id() { return id; }
 
-    /** Trả số lượng tối đa có thể xếp chồng trong một ô hotbar. */
+    /** Trả số lượng tối đa có thể xếp chồng trong một ô. */
     public final int maxStack() { return maxStack; }
 
     /** Trả số tick hồi chiêu mỗi lần sử dụng. */

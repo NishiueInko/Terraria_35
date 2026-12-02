@@ -320,14 +320,14 @@ public final class World {
     /** Trả đối tượng ChestStorage tại chỉ số index trong pool. */
     public ChestStorage chestAt(int index) { return chests[index]; }
 
-    /** Chuyển tối đa stack từ một ô Hotbar của Player vào rương; phần dư giữ nguyên ở Hotbar. */
-    public boolean transferPlayerToChest(Player player, int hotbarSlot, int chestIndex) {
-        if (player == null || hotbarSlot < 0 || hotbarSlot >= Player.HOTBAR_SIZE
+    /** Chuyển tối đa stack từ một ô túi vào rương; phần dư giữ nguyên ở ô nguồn. */
+    public boolean transferPlayerToChest(Player player, int bagSlot, int chestIndex) {
+        if (player == null || bagSlot < 0 || bagSlot >= Inventory.BAG_SIZE
             || chestIndex < 0 || chestIndex >= CHEST_POOL_SIZE || !chests[chestIndex].isActive()) {
             return false;
         }
-        byte id = player.hotbarItemId(hotbarSlot);
-        int count = player.hotbarCount(hotbarSlot);
+        byte id = player.bagItemId(bagSlot);
+        int count = player.bagCount(bagSlot);
         if (id == Lootable.ITEM_NONE || count <= 0) {
             return false;
         }
@@ -337,11 +337,11 @@ public final class World {
         if (leftover == count) {
             return false;
         }
-        player.setHotbarSlot(hotbarSlot, id, leftover);
+        player.setBagSlot(bagSlot, id, leftover);
         return true;
     }
 
-    /** Chuyển tối đa stack từ một ô rương sang Hotbar của Player; phần dư giữ nguyên trong rương. */
+    /** Chuyển tối đa stack từ một ô rương sang túi; phần dư giữ nguyên trong rương. */
     public boolean transferChestToPlayer(Player player, int chestIndex, int chestSlot) {
         if (player == null || chestIndex < 0 || chestIndex >= CHEST_POOL_SIZE
             || !chests[chestIndex].isActive() || chestSlot < 0 || chestSlot >= ChestStorage.SLOT_COUNT) {
@@ -428,8 +428,13 @@ public final class World {
 
     /** Sinh vật phẩm rơi: ưu tiên gộp trong bán kính 28 px, hết slot thì thu hồi cụm cũ nhất. */
     public void spawnDrop(float px, float py, byte itemId, int count) {
+        spawnDrop(px, py, itemId, count, true);
+    }
+
+    /** Trả số lượng chưa thả được, để con trỏ có thể giữ lại khi pool đầy. */
+    int spawnDrop(float px, float py, byte itemId, int count, boolean replaceOldest) {
         if (itemId == Lootable.ITEM_NONE || count <= 0) {
-            return;
+            return Math.max(0, count);
         }
         int remaining = count;
         float mergeSq = DroppedItem.MERGE_RADIUS * DroppedItem.MERGE_RADIUS;
@@ -444,15 +449,19 @@ public final class World {
             }
         }
         while (remaining > 0) {
-            int slot = findDropSlot();
+            int slot = findDropSlot(replaceOldest);
+            if (slot < 0) {
+                break;
+            }
             int chunk = Math.min(remaining, Player.MAX_STACK);
             drops[slot].spawn(px, py, itemId, chunk);
             remaining -= chunk;
         }
+        return remaining;
     }
 
-    /** Tìm slot rảnh trong pool vật phẩm rơi hoặc slot hoạt động lâu nhất để tái sử dụng. */
-    private int findDropSlot() {
+    /** Tìm slot rảnh hoặc, nếu được phép, slot hoạt động lâu nhất để tái sử dụng. */
+    private int findDropSlot(boolean replaceOldest) {
         int oldestIndex = 0;
         int maxAge = -1;
         for (int i = 0; i < DROP_POOL_SIZE; i++) {
@@ -464,7 +473,7 @@ public final class World {
                 oldestIndex = i;
             }
         }
-        return oldestIndex;
+        return replaceOldest ? oldestIndex : -1;
     }
 
     /** Quét vùng tấn công lên các Mob đang sống, rơi đồ và thu hồi Mob khi chết. */
@@ -516,8 +525,10 @@ public final class World {
             }
         }
         for (int i = 0; i < DROP_POOL_SIZE; i++) {
-            if (drops[i].isActive()) {
-                drops[i].update(this, player, Player.MAX_STACK);
+            DroppedItem drop = drops[i];
+            if (drop.isActive()) {
+                Item item = Item.getById(drop.itemId());
+                drop.update(this, player, item != null ? item.maxStack() : Player.MAX_STACK);
             }
         }
         lightMap.updateIfNeeded(this);

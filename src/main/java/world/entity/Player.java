@@ -2,13 +2,19 @@ package world.entity;
 
 import client.InputHandler;
 import java.awt.event.KeyEvent;
+import java.util.Objects;
+import world.Inventory;
 import world.Lootable;
 import world.World;
 
-/** Người chơi kế thừa LivingEntity, sở hữu Hotbar 9 ô đếm số lượng và cơ chế hồi sinh. */
+/** Người chơi có túi đồ, giáp, Mana và cơ chế hồi sinh. */
 public final class Player extends LivingEntity {
-    /** Máu tối đa, số ô hotbar và trần xếp chồng mỗi ô. */
-    public static final int MAX_HP = 100, HOTBAR_SIZE = 9, MAX_STACK = 999;
+    /** Giới hạn máu và Mana. */
+    public static final int MAX_HP = 100, MAX_MANA = 100;
+    /** Số ô trong hàng Hotbar. */
+    public static final int HOTBAR_SIZE = Inventory.HOTBAR_SIZE;
+    /** Giới hạn số lượng chung cho vật phẩm xếp chồng. */
+    public static final int MAX_STACK = 999;
     /** Hitbox nhỏ hơn sprite và vừa qua hầm cao hai ô. */
     private static final int WIDTH = 24, HEIGHT = 44;
     /** Vận tốc đi và lực nhảy ban đầu tính theo pixel mỗi tick. */
@@ -16,22 +22,20 @@ public final class Player extends LivingEntity {
     /** Số tick hiển thị mỗi hình vung tay và tổng chu kỳ 4 hình. */
     private static final int SWING_FRAME_TICKS = 3, SWING_TICKS = 4 * SWING_FRAME_TICKS;
 
-    private final byte[] hotbarIds = new byte[HOTBAR_SIZE];
-    private final int[] hotbarCounts = new int[HOTBAR_SIZE];
+    private final Inventory inventory = new Inventory();
     private int selectedSlot, walkTicks, swingTicks, useCooldown;
+    private int mana = MAX_MANA, manaRegenDelay, manaRegenTick;
+    private float aimX, aimY;
+    private boolean hasAim;
 
     /** Đặt chân trên mặt cỏ cột trung tâm và cấp sẵn Cuốc, Búa, Kiếm, Rìu ở 4 ô đầu. */
     public Player(World world) {
         super(WIDTH, HEIGHT, spawnX(), spawnY(world), MAX_HP);
         onGround = true;
-        hotbarIds[0] = Lootable.ITEM_PICKAXE;
-        hotbarCounts[0] = 1;
-        hotbarIds[1] = Lootable.ITEM_HAMMER;
-        hotbarCounts[1] = 1;
-        hotbarIds[2] = Lootable.ITEM_SWORD;
-        hotbarCounts[2] = 1;
-        hotbarIds[3] = Lootable.ITEM_AXE;
-        hotbarCounts[3] = 1;
+        setHotbarSlot(0, Lootable.ITEM_PICKAXE, 1);
+        setHotbarSlot(1, Lootable.ITEM_HAMMER, 1);
+        setHotbarSlot(2, Lootable.ITEM_SWORD, 1);
+        setHotbarSlot(3, Lootable.ITEM_AXE, 1);
     }
 
     /** Tính hoành độ xuất phát tại tâm cột giữa bản đồ. */
@@ -65,66 +69,88 @@ public final class Player extends LivingEntity {
         selectSlot(input.selectedSlot());
         boolean dropThrough = input.down(KeyEvent.VK_S) || input.down(KeyEvent.VK_DOWN);
         moveAndCollide(world, dropThrough);
+        if (manaRegenDelay > 0) {
+            manaRegenDelay--;
+        } else if (mana < MAX_MANA && ++manaRegenTick >= (vx == 0 ? 4 : 8)) {
+            mana++;
+            manaRegenTick = 0;
+        }
         walkTicks = onGround && vx != 0 ? (walkTicks + 1) % 56 : 0;
         if (swingTicks > 0) {
             swingTicks--;
         }
     }
 
-    /** Hồi sinh đầy máu tại điểm xuất phát, miễn thương 60 tick và giữ nguyên hotbar. */
+    /** Hồi sinh đầy máu và Mana tại điểm xuất phát, miễn thương 60 tick và trả đồ đang cầm. */
     public void respawn(World world) {
         restoreFullState(spawnX(), spawnY(world));
         onGround = true;
         hurtTicks = 60;
         useCooldown = 0;
         swingTicks = 0;
+        mana = MAX_MANA;
+        manaRegenDelay = 0;
+        manaRegenTick = 0;
+        inventory.returnCursor(world, this);
     }
 
-    /** Kiểm tra hotbar còn chỗ cộng dồn hoặc ô trống cho vật phẩm hay không. */
-    public boolean canAcceptItem(byte itemId, int maxStack) {
-        if (itemId == Lootable.ITEM_NONE || maxStack <= 0) {
+    /** Trả túi đồ, khe giáp và trạng thái con trỏ của người chơi. */
+    public Inventory inventory() { return inventory; }
+
+    /** Trả tổng điểm phòng thủ từ giáp đang mặc. */
+    public int defense() { return inventory.defense(); }
+
+    /** Giảm sát thương theo phòng thủ, giữ tối thiểu một điểm. */
+    @Override
+    protected int mitigateDamage(int amount) { return Math.max(1, amount - defense()); }
+
+    /** Trả số Mana còn lại. */
+    public int mana() { return mana; }
+
+    /** Trả sức chứa tối đa của thanh Mana. */
+    public int maxMana() { return MAX_MANA; }
+
+    /** Trừ Mana và trì hoãn hồi phục sau khi dùng thành công. */
+    public boolean consumeMana(int cost) {
+        if (cost < 0 || mana < cost) {
             return false;
         }
-        for (int i = 0; i < HOTBAR_SIZE; i++) {
-            if (hotbarIds[i] == Lootable.ITEM_NONE || (hotbarIds[i] == itemId && hotbarCounts[i] < maxStack)) {
-                return true;
-            }
-        }
-        return false;
+        mana -= cost;
+        manaRegenDelay = 90;
+        manaRegenTick = 0;
+        return true;
     }
 
-    /** Nhặt vật phẩm vào hotbar (ưu tiên cộng dồn ô sẵn có) và trả về số lượng còn dư. */
+    /** Lưu tọa độ ngắm theo pixel trong thế giới. */
+    public void setAim(float x, float y) {
+        aimX = x;
+        aimY = y;
+        hasAim = true;
+    }
+
+    /** Trả hoành độ ngắm, mặc định ngay trước mặt người chơi. */
+    public float aimX() { return hasAim ? aimX : centerX() + (facingRight ? 1f : -1f); }
+
+    /** Trả tung độ ngắm, mặc định ngang tâm người chơi. */
+    public float aimY() { return hasAim ? aimY : centerY(); }
+
+    /** Kiểm tra túi còn chỗ cộng dồn hoặc ô trống cho vật phẩm hay không. */
+    public boolean canAcceptItem(byte itemId, int maxStack) {
+        return inventory.bag().canAccept(itemId, maxStack);
+    }
+
+    /** Nhặt vật phẩm vào túi (ưu tiên cộng dồn ô sẵn có) và trả về số lượng còn dư. */
     public int pickupItem(byte itemId, int count, int maxStack) {
-        if (itemId == Lootable.ITEM_NONE || count <= 0 || maxStack <= 0) {
-            return Math.max(0, count);
-        }
-        int remaining = count;
-        for (int i = 0; i < HOTBAR_SIZE && remaining > 0; i++) {
-            if (hotbarIds[i] == itemId && hotbarCounts[i] < maxStack) {
-                int add = Math.min(remaining, maxStack - hotbarCounts[i]);
-                hotbarCounts[i] += add;
-                remaining -= add;
-            }
-        }
-        for (int i = 0; i < HOTBAR_SIZE && remaining > 0; i++) {
-            if (hotbarIds[i] == Lootable.ITEM_NONE) {
-                int add = Math.min(remaining, maxStack);
-                hotbarIds[i] = itemId;
-                hotbarCounts[i] = add;
-                remaining -= add;
-            }
-        }
-        return remaining;
+        return inventory.bag().deposit(itemId, count, maxStack);
     }
 
     /** Trừ 1 đơn vị ở ô đang chọn và xóa mã vật phẩm khi số lượng về 0. */
     public boolean consumeSelectedOne() {
-        if (hotbarIds[selectedSlot] == Lootable.ITEM_NONE || hotbarCounts[selectedSlot] <= 0) {
+        int count = bagCount(selectedSlot);
+        if (count == 0) {
             return false;
         }
-        if (--hotbarCounts[selectedSlot] == 0) {
-            hotbarIds[selectedSlot] = Lootable.ITEM_NONE;
-        }
+        setBagSlot(selectedSlot, selectedItemId(), count - 1);
         return true;
     }
 
@@ -144,57 +170,43 @@ public final class Player extends LivingEntity {
         }
     }
 
-    /** Đếm tổng số lượng của một mã vật phẩm trên toàn bộ 9 ô hotbar. */
+    /** Đếm tổng số lượng của một mã vật phẩm trong túi. */
     public int countItem(byte itemId) {
-        int total = 0;
-        for (int i = 0; i < HOTBAR_SIZE; i++) {
-            if (hotbarIds[i] == itemId) {
-                total += hotbarCounts[i];
-            }
-        }
-        return total;
+        return inventory.bag().countItem(itemId);
     }
 
-    /** Trừ đúng amount đơn vị của itemId trên hotbar (gọi sau khi đã kiểm tra đủ). */
+    /** Trừ đúng amount đơn vị của itemId trong túi (gọi sau khi đã kiểm tra đủ). */
     public void consumeItem(byte itemId, int amount) {
-        int remaining = amount;
-        for (int i = 0; i < HOTBAR_SIZE && remaining > 0; i++) {
-            if (hotbarIds[i] == itemId) {
-                int take = Math.min(remaining, hotbarCounts[i]);
-                hotbarCounts[i] -= take;
-                remaining -= take;
-                if (hotbarCounts[i] == 0) {
-                    hotbarIds[i] = Lootable.ITEM_NONE;
-                }
-            }
+        inventory.bag().consumeItem(itemId, amount);
+    }
+
+    /** Gán trực tiếp mã vật phẩm và số lượng cho một ô hotbar. */
+    public void setHotbarSlot(int slot, byte itemId, int count) {
+        if (slot >= 0 && slot < HOTBAR_SIZE) {
+            setBagSlot(slot, itemId, count);
         }
     }
 
-    /** Gán trực tiếp mã vật phẩm và số lượng cho một ô hotbar (phục vụ chuyển đồ với rương). */
-    public void setHotbarSlot(int slot, byte itemId, int count) {
-        if (slot < 0 || slot >= HOTBAR_SIZE) {
-            return;
-        }
-        if (itemId == Lootable.ITEM_NONE || count <= 0) {
-            hotbarIds[slot] = Lootable.ITEM_NONE;
-            hotbarCounts[slot] = 0;
-        } else {
-            hotbarIds[slot] = itemId;
-            hotbarCounts[slot] = count;
-        }
-    }
+    /** Trả mã vật phẩm tại một ô túi bất kỳ (0..35). */
+    public byte bagItemId(int slot) { return inventory.bag().itemId(slot); }
+
+    /** Trả số lượng vật phẩm tại một ô túi bất kỳ (0..35). */
+    public int bagCount(int slot) { return inventory.bag().count(slot); }
+
+    /** Gán mã vật phẩm và số lượng cho một ô trong túi. */
+    public void setBagSlot(int slot, byte id, int count) { inventory.bag().setSlot(slot, id, count); }
 
     /** Trả chỉ số ô hotbar đang chọn (0..8). */
     public int selectedSlot() { return selectedSlot; }
 
     /** Trả mã vật phẩm tại ô đang chọn. */
-    public byte selectedItemId() { return hotbarIds[selectedSlot]; }
+    public byte selectedItemId() { return bagItemId(selectedSlot); }
 
     /** Trả mã vật phẩm tại một ô hotbar bất kỳ. */
-    public byte hotbarItemId(int slot) { return hotbarIds[slot]; }
+    public byte hotbarItemId(int slot) { return bagItemId(Objects.checkIndex(slot, HOTBAR_SIZE)); }
 
     /** Trả số lượng vật phẩm tại một ô hotbar bất kỳ. */
-    public int hotbarCount(int slot) { return hotbarCounts[slot]; }
+    public int hotbarCount(int slot) { return bagCount(Objects.checkIndex(slot, HOTBAR_SIZE)); }
 
     /** Trả số khung cơ bản cho trạng thái đứng, nhảy hoặc đi. */
     public int frame() {
