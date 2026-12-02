@@ -19,7 +19,7 @@ public final class InputHandler extends MouseAdapter implements KeyListener, Foc
     private int mouseX = -1, mouseY = -1, selectedSlot;
     private int leftPressX, leftPressY, leftReleaseX, leftReleaseY, rightPressX, rightPressY, wheelDelta;
     private boolean left, leftPressed, leftClicked, leftReleased, shiftAtLeftPress, rightClicked, escapePressed;
-    private boolean craftOpen, inventoryOpen;
+    private boolean craftOpen, inventoryOpen, mapOpen;
 
     /** Tạo vùng lưu trạng thái độc lập cho mỗi cửa sổ. */
     public InputHandler() {}
@@ -38,6 +38,8 @@ public final class InputHandler extends MouseAdapter implements KeyListener, Foc
             craftOpen = !craftOpen;
         } else if (code == KeyEvent.VK_E && !wasDown) {
             inventoryOpen = !inventoryOpen;
+        } else if (code == KeyEvent.VK_M && !wasDown) {
+            mapOpen = !mapOpen;
         } else if (code == KeyEvent.VK_ESCAPE && !wasDown) {
             escapePressed = true;
         }
@@ -194,6 +196,12 @@ public final class InputHandler extends MouseAdapter implements KeyListener, Foc
     /** Cập nhật trực tiếp trạng thái mở/đóng túi đồ. */
     public synchronized void setInventoryOpen(boolean open) { inventoryOpen = open; }
 
+    /** Cho biết bản đồ lớn (phím M) có đang mở hay không. */
+    public synchronized boolean isMapOpen() { return mapOpen; }
+
+    /** Cập nhật trực tiếp trạng thái mở/đóng bản đồ lớn. */
+    public synchronized void setMapOpen(boolean open) { mapOpen = open; }
+
     /** Đọc trạng thái giữ phím Shift. */
     public synchronized boolean isShiftDown() { return keys[KeyEvent.VK_SHIFT]; }
 
@@ -202,6 +210,13 @@ public final class InputHandler extends MouseAdapter implements KeyListener, Foc
 
     /** Trả chỉ số ô hotbar gần nhất được chọn (0..8). */
     public synchronized int selectedSlot() { return selectedSlot; }
+
+    /** Cập nhật trực tiếp chỉ số ô hotbar đang chọn (0..8). */
+    public synchronized void setSelectedSlot(int slot) {
+        if (slot >= 0 && slot < 9) {
+            selectedSlot = slot;
+        }
+    }
 
     /** Xóa trạng thái điều khiển để tránh kẹt phím khi mất tiêu điểm. */
     public synchronized void clear() {

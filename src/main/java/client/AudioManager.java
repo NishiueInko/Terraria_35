@@ -5,49 +5,149 @@ import javax.sound.sampled.AudioSystem;
 import javax.sound.sampled.Clip;
 import javax.sound.sampled.LineUnavailableException;
 
-/** Phát bản nhạc tổng hợp nguyên bản trên một luồng daemon. */
+/** Phát nhạc nền và 7 hiệu ứng SFX tổng hợp PCM (Zero-GC, không thư viện ngoài). */
 public final class AudioManager {
-    /** Tần số lấy mẫu mono đủ cho phổ âm trầm của nhạc nền. */
+    /** Các hiệu ứng âm thanh cốt lõi trong gameplay và menu. */
+    public enum Sfx { DIG, PLACE, SWING, HIT, PICKUP, CRAFT, UI_CLICK }
+
     private static final int SAMPLE_RATE = 22_050;
-    /** Mỗi nốt dài hơn một nhịp mẫu để có đuôi ngân nhẹ. */
     private static final int NOTE_SAMPLES = SAMPLE_RATE * 3 / 5;
-    /** Cao độ MIDI của giai điệu tám nốt và âm trầm đi kèm. */
     private static final int[] NOTES = {57, 64, 67, 62, 55, 62, 65, 60};
     private static final int[] BASS = {45, 45, 48, 48, 43, 43, 41, 41};
+    private static final int VOICES = 2;
 
     private final Thread thread = new Thread(this::play, "terraria-35-audio");
+    private final int[] nextVoice = new int[Sfx.values().length];
+    private volatile Clip[][] sfxPool;
+    private volatile boolean stopped;
 
-    /** Cấu hình để nhạc không giữ JVM hoạt động sau khi đóng game. */
+    /** Cấu hình để luồng âm thanh không giữ JVM hoạt động sau khi đóng game. */
     public AudioManager() {
         thread.setDaemon(true);
     }
 
-    /** Khởi chạy phát nhạc và tải thiết bị ngoài game loop. */
+    /** Khởi chạy phát nhạc nền và mở sẵn pool Clip SFX ngoài game loop. */
     public void start() {
         thread.start();
     }
 
-    /** Yêu cầu luồng dừng và giải phóng thiết bị audio. */
+    /** Yêu cầu luồng dừng và giải phóng toàn bộ thiết bị audio. */
     public void stop() {
+        stopped = true;
         thread.interrupt();
     }
 
-    /** Nạp PCM một lần, bật lặp và đóng mixer khi luồng bị ngắt. */
-    private void play() {
-        AudioFormat format = new AudioFormat(SAMPLE_RATE, 16, 1, true, false);
-        try (Clip clip = AudioSystem.getClip()) {
-            byte[] pcm = compose();
-            clip.open(format, pcm, 0, pcm.length);
-            clip.loop(Clip.LOOP_CONTINUOUSLY);
-            Thread.sleep(Long.MAX_VALUE);
-        } catch (InterruptedException stopped) {
-            Thread.currentThread().interrupt();
-        } catch (LineUnavailableException | IllegalArgumentException | SecurityException unavailable) {
-            System.err.println("Âm thanh không khả dụng trên thiết bị này.");
+    /** Phát một hiệu ứng SFX không chặn game loop; tự bỏ qua nếu không có thiết bị âm thanh. */
+    public void playSfx(Sfx sfx) {
+        Clip[][] pool = sfxPool;
+        if (sfx == null || stopped || pool == null) {
+            return;
+        }
+        int id = sfx.ordinal();
+        int v = nextVoice[id];
+        nextVoice[id] = (v + 1) % VOICES;
+        Clip clip = pool[id][v];
+        if (clip != null && clip.isOpen()) {
+            clip.stop();
+            clip.setFramePosition(0);
+            clip.start();
         }
     }
 
-    /** Tổng hợp hợp âm dịu với bao biên trở về gần không ở cuối mỗi nốt. */
+    /** Nạp BGM + pool SFX một lần, bật lặp và đóng mọi Clip khi luồng bị ngắt. */
+    private void play() {
+        AudioFormat format = new AudioFormat(SAMPLE_RATE, 16, 1, true, false);
+        Clip[][] pool = openSfxPool(format);
+        sfxPool = pool;
+        try (Clip bgm = AudioSystem.getClip()) {
+            byte[] pcm = compose();
+            bgm.open(format, pcm, 0, pcm.length);
+            bgm.loop(Clip.LOOP_CONTINUOUSLY);
+            Thread.sleep(Long.MAX_VALUE);
+        } catch (InterruptedException ignored) {
+            Thread.currentThread().interrupt();
+        } catch (LineUnavailableException | IllegalArgumentException | SecurityException unavailable) {
+            System.err.println("Âm thanh không khả dụng trên thiết bị này.");
+        } finally {
+            sfxPool = null;
+            closeSfxPool(pool);
+        }
+    }
+
+    private static Clip[][] openSfxPool(AudioFormat format) {
+        Sfx[] all = Sfx.values();
+        Clip[][] pool = new Clip[all.length][VOICES];
+        for (int i = 0; i < all.length; i++) {
+            byte[] pcm = synthesizeSfx(all[i]);
+            for (int v = 0; v < VOICES; v++) {
+                try {
+                    Clip clip = AudioSystem.getClip();
+                    clip.open(format, pcm, 0, pcm.length);
+                    pool[i][v] = clip;
+                } catch (LineUnavailableException | IllegalArgumentException | SecurityException unavailable) {
+                    return pool;
+                }
+            }
+        }
+        return pool;
+    }
+
+    private static void closeSfxPool(Clip[][] pool) {
+        if (pool == null) {
+            return;
+        }
+        for (Clip[] voices : pool) {
+            for (Clip clip : voices) {
+                if (clip != null) {
+                    clip.close();
+                }
+            }
+        }
+    }
+
+    /** Tổng hợp dạng sóng PCM 16-bit mono ngắn cho từng hiệu ứng SFX. */
+    static byte[] synthesizeSfx(Sfx sfx) {
+        int ms = switch (sfx) {
+            case UI_CLICK -> 35;
+            case PLACE, PICKUP -> 60;
+            case DIG, SWING -> 75;
+            case HIT -> 95;
+            case CRAFT -> 110;
+        };
+        int samples = SAMPLE_RATE * ms / 1000;
+        byte[] pcm = new byte[samples * 2];
+        int noise = 0x1234567;
+        for (int i = 0; i < samples; i++) {
+            double t = i / (double) samples;
+            double env = (1.0 - t) * (1.0 - t);
+            noise ^= noise << 13;
+            noise ^= noise >>> 17;
+            noise ^= noise << 5;
+            double n = (noise & 0xffff) / 32768.0 - 1.0;
+            double freq = switch (sfx) {
+                case DIG -> 240.0 - 110.0 * t;
+                case PLACE -> 310.0 + 90.0 * t;
+                case SWING -> 520.0 - 340.0 * t;
+                case HIT -> 180.0 - 100.0 * t;
+                case PICKUP -> t < 0.5 ? 660.0 : 880.0;
+                case CRAFT -> t < 0.35 ? 523.0 : (t < 0.7 ? 659.0 : 784.0);
+                case UI_CLICK -> 740.0;
+            };
+            double phase = 2.0 * Math.PI * freq * i / SAMPLE_RATE;
+            double wave = switch (sfx) {
+                case DIG -> 0.55 * Math.sin(phase) + 0.45 * n;
+                case SWING -> 0.45 * Math.sin(phase) + 0.35 * n;
+                case HIT -> 0.6 * Math.sin(phase) + 0.4 * n;
+                default -> Math.sin(phase);
+            };
+            int sample = Math.max(-32767, Math.min(32767, (int) (32767 * 0.24 * env * wave)));
+            pcm[i * 2] = (byte) sample;
+            pcm[i * 2 + 1] = (byte) (sample >> 8);
+        }
+        return pcm;
+    }
+
+    /** Tổng hợp hợp âm dịu cho nhạc nền. */
     private byte[] compose() {
         byte[] pcm = new byte[NOTE_SAMPLES * NOTES.length * 2];
         for (int note = 0; note < NOTES.length; note++) {
@@ -67,7 +167,6 @@ public final class AudioManager {
         return pcm;
     }
 
-    /** Đổi nốt MIDI sang lượng dịch pha trên mỗi mẫu. */
     private double angularStep(int midi) {
         return 2 * Math.PI * 440 * Math.pow(2, (midi - 69) / 12.0) / SAMPLE_RATE;
     }

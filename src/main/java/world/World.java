@@ -44,8 +44,12 @@ public final class World {
     private static final int CAVE_SPAWN_MIN_TILES = 16, CAVE_SPAWN_MAX_TILES = 30;
     private static final float DESPAWN_PIXELS = 65f * TILE_SIZE;
 
+    /** Bán kính mở sương mù (Fog of War) quanh người chơi tính theo ô. */
+    public static final int FOG_REVEAL_RADIUS = 12;
+
     private final byte[] tiles = new byte[WIDTH * HEIGHT];
     private final byte[] walls = new byte[WIDTH * HEIGHT];
+    private final boolean[] explored = new boolean[WIDTH * HEIGHT];
     private final WorldTime time = new WorldTime();
     private final LightMap lightMap = new LightMap();
     private final DroppedItem[] drops = new DroppedItem[DROP_POOL_SIZE];
@@ -55,7 +59,7 @@ public final class World {
     private final ChestStorage[] chests = new ChestStorage[CHEST_POOL_SIZE];
     private int activeChestIndex = -1;
     private long rngSeed = 0x9e3779b97f4a7c15L;
-    private int spawnTimer;
+    private int spawnTimer, tileVersion;
 
     /** Sinh địa hình khối, tường nền tự nhiên và khởi tạo sẵn các Object Pool. */
     public World() {
@@ -141,7 +145,7 @@ public final class World {
                 spawnDrop((x + 0.5f) * TILE_SIZE, (cy + 0.5f) * TILE_SIZE, block.lootItemId(), block.lootCount());
                 cy--;
             }
-            lightMap.markDirty();
+            markTilesChanged();
             return true;
         }
         if (id == DoorClosedBlock.ID || id == DoorOpenBlock.ID) {
@@ -154,7 +158,7 @@ public final class World {
         }
         tiles[y * WIDTH + x] = AirBlock.ID;
         spawnDrop((x + 0.5f) * TILE_SIZE, (y + 0.5f) * TILE_SIZE, block.lootItemId(), block.lootCount());
-        lightMap.markDirty();
+        markTilesChanged();
         breakUnsupportedNeighbors(x, y);
         return true;
     }
@@ -172,7 +176,7 @@ public final class World {
             }
             tiles[y * WIDTH + x] = DoorClosedBlock.ID;
             tiles[(y - 1) * WIDTH + x] = DoorClosedBlock.ID;
-            lightMap.markDirty();
+            markTilesChanged();
             return true;
         }
         if (blockId == ChestBlock.ID) {
@@ -182,7 +186,7 @@ public final class World {
             }
             chests[slot].activate(x, y);
             tiles[y * WIDTH + x] = ChestBlock.ID;
-            lightMap.markDirty();
+            markTilesChanged();
             return true;
         }
         if (blockId == PlatformBlock.ID) {
@@ -190,7 +194,7 @@ public final class World {
                 return false;
             }
             tiles[y * WIDTH + x] = PlatformBlock.ID;
-            lightMap.markDirty();
+            markTilesChanged();
             return true;
         }
         Block block = Block.getById(blockId);
@@ -206,7 +210,7 @@ public final class World {
             return false;
         }
         tiles[y * WIDTH + x] = blockId;
-        lightMap.markDirty();
+        markTilesChanged();
         return true;
     }
 
@@ -221,7 +225,7 @@ public final class World {
         }
         walls[y * WIDTH + x] = AirWall.ID;
         spawnDrop((x + 0.5f) * TILE_SIZE, (y + 0.5f) * TILE_SIZE, wall.lootItemId(), wall.lootCount());
-        lightMap.markDirty();
+        markTilesChanged();
         breakUnsupportedNeighbors(x, y);
         return true;
     }
@@ -233,7 +237,7 @@ public final class World {
             return false;
         }
         walls[y * WIDTH + x] = wallId;
-        lightMap.markDirty();
+        markTilesChanged();
         return true;
     }
 
@@ -268,7 +272,7 @@ public final class World {
         if (id == TorchBlock.ID && !hasBlockSupport(nx, ny)) {
             tiles[ny * WIDTH + nx] = AirBlock.ID;
             spawnDrop((nx + 0.5f) * TILE_SIZE, (ny + 0.5f) * TILE_SIZE, Lootable.ITEM_TORCH, 1);
-            lightMap.markDirty();
+            markTilesChanged();
         } else if ((id == DoorClosedBlock.ID || id == DoorOpenBlock.ID) && !isSolid(nx, doorBottomY(nx, ny) + 1)) {
             breakDoorPair(nx, ny);
         } else if (id == ChestBlock.ID && !isSolid(nx, ny + 1)) {
@@ -306,7 +310,7 @@ public final class World {
         byte nextId = id == DoorClosedBlock.ID ? DoorOpenBlock.ID : DoorClosedBlock.ID;
         tiles[bottomY * WIDTH + x] = nextId;
         tiles[topY * WIDTH + x] = nextId;
-        lightMap.markDirty();
+        markTilesChanged();
         return true;
     }
 
@@ -398,7 +402,7 @@ public final class World {
             tiles[topY * WIDTH + x] = AirBlock.ID;
         }
         spawnDrop((x + 0.5f) * TILE_SIZE, (bottomY + 0.5f) * TILE_SIZE, Lootable.ITEM_DOOR, 1);
-        lightMap.markDirty();
+        markTilesChanged();
         breakUnsupportedNeighbors(x, bottomY);
         if (contains(x, topY)) {
             breakUnsupportedNeighbors(x, topY);
@@ -424,7 +428,7 @@ public final class World {
         }
         tiles[y * WIDTH + x] = AirBlock.ID;
         spawnDrop(cx, cy, Lootable.ITEM_CHEST, 1);
-        lightMap.markDirty();
+        markTilesChanged();
         breakUnsupportedNeighbors(x, y);
     }
 
@@ -746,6 +750,84 @@ public final class World {
 
     /** Trả pool đạn của thế giới để bắn và vẽ. */
     public ProjectilePool projectiles() { return projectiles; }
+
+    /** Đánh dấu lưới ánh sáng và bản đồ nhỏ cần cập nhật lại sau khi đổi khối/tường. */
+    private void markTilesChanged() {
+        lightMap.markDirty();
+        tileVersion++;
+    }
+
+    /** Cho biết ô (x, y) đã được mở sương mù (Fog of War) hay chưa. */
+    public boolean isExplored(int x, int y) {
+        return contains(x, y) && explored[y * WIDTH + x];
+    }
+
+    /** Mở sương mù hình tròn bán kính FOG_REVEAL_RADIUS quanh người chơi; trả true nếu có ô mới. */
+    public boolean revealAround(Player player) {
+        int cx = (int) (player.centerX() / TILE_SIZE);
+        int cy = (int) (player.centerY() / TILE_SIZE);
+        int r = FOG_REVEAL_RADIUS, r2 = r * r;
+        int minX = Math.max(0, cx - r), maxX = Math.min(WIDTH - 1, cx + r);
+        int minY = Math.max(0, cy - r), maxY = Math.min(HEIGHT - 1, cy + r);
+        boolean changed = false;
+        for (int y = minY; y <= maxY; y++) {
+            int dy = y - cy;
+            int dy2 = dy * dy;
+            int row = y * WIDTH;
+            for (int x = minX; x <= maxX; x++) {
+                int dx = x - cx;
+                if (dx * dx + dy2 <= r2 && !explored[row + x]) {
+                    explored[row + x] = true;
+                    changed = true;
+                }
+            }
+        }
+        return changed;
+    }
+
+    /** Trả bộ đếm thay đổi khối/tường để Minimap biết khi nào cần đồng bộ lại pixel. */
+    public int tileVersion() { return tileVersion; }
+
+    /** Sinh lại một thế giới mới hoàn toàn, xóa sương mù, rương và thực thể tạm. */
+    public void regenerate() {
+        rngSeed = System.nanoTime() ^ 0x9e3779b97f4a7c15L;
+        if (rngSeed == 0L) {
+            rngSeed = 0x9e3779b97f4a7c15L;
+        }
+        java.util.Arrays.fill(explored, false);
+        time.setTicks(0);
+        clearAllChests();
+        WorldGenerator.generate(tiles, walls, this);
+        refreshAfterLoad();
+    }
+
+    /** Tắt toàn bộ thực thể tạm và tính lại ánh sáng sau khi tải file lưu hoặc tạo thế giới mới. */
+    public void refreshAfterLoad() {
+        for (int i = 0; i < DROP_POOL_SIZE; i++) {
+            drops[i].deactivate();
+        }
+        for (int i = 0; i < MOB_POOL_SIZE; i++) {
+            mobPool[i].deactivate();
+        }
+        boss.deactivate();
+        projectiles.clear();
+        activeChestIndex = -1;
+        spawnTimer = 0;
+        markTilesChanged();
+        lightMap.updateIfNeeded(this);
+    }
+
+    byte[] rawTiles() { return tiles; }
+    byte[] rawWalls() { return walls; }
+    boolean[] rawExplored() { return explored; }
+    long rngSeed() { return rngSeed; }
+    void setRngSeed(long seed) { rngSeed = seed == 0L ? 0x9e3779b97f4a7c15L : seed; }
+    void clearAllChests() {
+        for (int i = 0; i < CHEST_POOL_SIZE; i++) {
+            chests[i].deactivate();
+        }
+        activeChestIndex = -1;
+    }
 
     /** Trả chiều rộng pixel cho camera. */
     public int pixelWidth() { return PIXEL_WIDTH; }

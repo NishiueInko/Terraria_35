@@ -94,6 +94,34 @@ public final class Player extends LivingEntity {
         inventory.returnCursor(world, this);
     }
 
+    /** Đặt lại nhân vật mới hoàn toàn với 4 công cụ khởi đầu tại điểm xuất phát. */
+    public void resetNewPlayer(World world) {
+        inventory.bag().clear();
+        for (int i = 0; i < Inventory.ARMOR_SIZE; i++) {
+            inventory.setArmorSlot(i, Lootable.ITEM_NONE);
+        }
+        respawn(world);
+        setHotbarSlot(0, Lootable.ITEM_PICKAXE, 1);
+        setHotbarSlot(1, Lootable.ITEM_HAMMER, 1);
+        setHotbarSlot(2, Lootable.ITEM_SWORD, 1);
+        setHotbarSlot(3, Lootable.ITEM_AXE, 1);
+        selectedSlot = 0;
+    }
+
+    /** Khôi phục vị trí, máu, Mana và ô hotbar đã lưu (kẹp an toàn trong biên). */
+    public void restoreSavedState(float savedX, float savedY, int savedHp, int savedMana, int savedSlot) {
+        float clampedX = Math.max(0f, Math.min(World.PIXEL_WIDTH - WIDTH, savedX));
+        float clampedY = Math.max(0f, Math.min(World.PIXEL_HEIGHT - HEIGHT, savedY));
+        restoreFullState(clampedX, clampedY);
+        hp = Math.max(1, Math.min(MAX_HP, savedHp));
+        mana = Math.max(0, Math.min(MAX_MANA, savedMana));
+        manaRegenDelay = 0;
+        manaRegenTick = 0;
+        useCooldown = 0;
+        swingTicks = 0;
+        selectedSlot = Math.max(0, Math.min(HOTBAR_SIZE - 1, savedSlot));
+    }
+
     /** Trả túi đồ, khe giáp và trạng thái con trỏ của người chơi. */
     public Inventory inventory() { return inventory; }
 

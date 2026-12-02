@@ -11,7 +11,7 @@ import javax.swing.JFrame;
 /** Khởi tạo cửa sổ trên EDT và dành luồng gọi cho vòng lặp trò chơi. */
 public final class Main {
     /** Điểm vào tĩnh không cần khởi tạo đối tượng. */
-    private Main() {}
+    private Main() {}d
 
     /** Tạo bộ đệm sau khi Canvas có peer, rồi chạy tới khi cửa sổ đóng. */
     public static void main(String[] args) throws InvocationTargetException, InterruptedException {
@@ -19,8 +19,8 @@ public final class Main {
             System.err.println("Terraria 35 cần một phiên đồ họa để mở cửa sổ.");
             return;
         }
-        GameEngine engine = new GameEngine();
         AudioManager audio = new AudioManager();
+        GameEngine engine = new GameEngine(audio);
         JFrame[] window = new JFrame[1];
         EventQueue.invokeAndWait(() -> window[0] = openWindow(engine, audio));
         audio.start();

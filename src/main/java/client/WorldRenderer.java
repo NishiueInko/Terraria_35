@@ -40,13 +40,24 @@ public final class WorldRenderer {
     private static final Color CRAFT_ROW = new Color(0x203548);
     private static final Color CRAFT_HOVER = new Color(0x2d4b63);
     private static final Color CRAFT_DIM = new Color(0x13202c);
+    private static final Color OVERLAY_BG = new Color(8, 12, 22, 175);
+    private static final Color TEXT_DIM = new Color(0x74858d);
     private static final Font HUD_FONT = new Font(Font.MONOSPACED, Font.BOLD, 12);
     private static final Font COUNT_FONT = new Font(Font.MONOSPACED, Font.BOLD, 11);
+    private static final Font MENU_FONT = new Font(Font.MONOSPACED, Font.BOLD, 18);
+    private static final Font TITLE_FONT = new Font(Font.MONOSPACED, Font.BOLD, 28);
     /** Nhãn cố định cho các ô, các thanh chỉ số và bảng chế tạo (Zero-GC). */
     private static final String[] LABELS = {"1", "2", "3", "4", "5", "6", "7", "8", "9"};
     private static final String[] ARMOR_LABELS = {"Đầu", "Thân", "Chân"};
+    private static final String[] MENU_LABELS = {"Tiếp tục", "Thế giới mới", "Thoát"};
+    private static final String[] PAUSE_LABELS = {"Tiếp tục", "Lưu game", "Về Menu"};
+    private static final String PAUSE_TITLE = "TẠM DỪNG";
+    private static final String SAVED_NOTICE = "Đã lưu!";
     private static final String HP_LABEL = "HP";
-    private static final String UI_HINT = "[E] Túi  [C] Chế tạo";
+    private static final String UI_HINT = "[E] Túi  [C] Chế tạo  [M] Bản đồ";
+    /** Tọa độ nút Main Menu và Pause Menu căn giữa cửa sổ 1280×720. */
+    private static final int BTN_X = 510, BTN_W = 260, BTN_H = 48, BTN_STEP = 64;
+    private static final int MENU_Y = 340, PAUSE_Y = 280;
     private static final String CRAFT_TITLE = "Chế tạo [C]";
     private static final String CHEST_TITLE = "Rương [ESC]";
     private static final String CRAFT_ARROW = "<-";
@@ -72,10 +83,18 @@ public final class WorldRenderer {
         this.height = height;
     }
 
-    /** Vẽ toàn bộ khung hình theo thứ tự lớp từ nền, địa hình, ánh sáng ô tới HUD, Crafting và Rương (Zero-GC). */
+    /** Vẽ toàn bộ khung hình gameplay không có Minimap (giữ tương thích cho bài test cũ). */
     public void render(Graphics2D g, World world, Player player, Camera camera,
             int targetX, int targetY, boolean showTarget, boolean inventoryOpen, boolean craftOpen,
             int craftScroll, int activeChestIndex, int mouseX, int mouseY) {
+        render(g, world, player, camera, targetX, targetY, showTarget, inventoryOpen, craftOpen,
+            craftScroll, activeChestIndex, mouseX, mouseY, null, false);
+    }
+
+    /** Vẽ toàn bộ khung hình theo thứ tự lớp từ nền, địa hình, ánh sáng ô tới HUD, Minimap, Crafting và Rương (Zero-GC). */
+    public void render(Graphics2D g, World world, Player player, Camera camera,
+            int targetX, int targetY, boolean showTarget, boolean inventoryOpen, boolean craftOpen,
+            int craftScroll, int activeChestIndex, int mouseX, int mouseY, Minimap minimap, boolean mapOpen) {
         g.setRenderingHint(RenderingHints.KEY_INTERPOLATION, RenderingHints.VALUE_INTERPOLATION_NEAREST_NEIGHBOR);
         int camX = (int) camera.x();
         int camY = (int) camera.y();
@@ -94,6 +113,9 @@ public final class WorldRenderer {
         }
         drawLighting(g, world, camX, camY);
         drawHud(g, world, player);
+        if (minimap != null) {
+            minimap.drawCorner(g, world, player, assets.minimapFrame(), width);
+        }
         if (inventoryOpen) {
             drawInventoryAndArmor(g, player.inventory(), mouseX, mouseY);
         }
@@ -107,9 +129,77 @@ public final class WorldRenderer {
         if (boss.isActive()) {
             drawBossHealthBar(g, boss);
         }
+        if (mapOpen && minimap != null) {
+            minimap.drawFull(g, world, player, width, height);
+        }
         if (mouseX >= 0 && mouseY >= 0 && player.inventory().hasCursorItem()) {
             drawCursorItem(g, player.inventory(), mouseX, mouseY);
         }
+    }
+
+    /** Vẽ màn hình Main Menu với nền trời/núi, Logo.png và 3 nút điều khiển (Zero-GC). */
+    public void renderMenu(Graphics2D g, World world, boolean hasSave, int mouseX, int mouseY) {
+        g.setRenderingHint(RenderingHints.KEY_INTERPOLATION, RenderingHints.VALUE_INTERPOLATION_NEAREST_NEIGHBOR);
+        drawBackground(g, world, 0);
+        g.setColor(OVERLAY_BG);
+        g.fillRect(0, 0, width, height);
+        BufferedImage logo = assets.logo();
+        int lw = Math.min(540, logo.getWidth());
+        int lh = Math.max(1, logo.getHeight() * lw / logo.getWidth());
+        g.drawImage(logo, (width - lw) / 2, 110, lw, lh, null);
+        int hovered = menuButtonAt(mouseX, mouseY);
+        for (int i = 0; i < MENU_LABELS.length; i++) {
+            boolean enabled = i != 0 || hasSave;
+            drawMenuButton(g, BTN_X, MENU_Y + i * BTN_STEP, MENU_LABELS[i], enabled, enabled && i == hovered);
+        }
+    }
+
+    /** Vẽ lớp phủ Pause Menu đè lên khung hình đang tạm dừng (Zero-GC). */
+    public void renderPause(Graphics2D g, int mouseX, int mouseY, int saveNoticeTicks) {
+        g.setColor(OVERLAY_BG);
+        g.fillRect(0, 0, width, height);
+        g.setFont(TITLE_FONT);
+        g.setColor(SELECTED);
+        g.drawString(PAUSE_TITLE, BTN_X + 60, PAUSE_Y - 34);
+        int hovered = pauseButtonAt(mouseX, mouseY);
+        for (int i = 0; i < PAUSE_LABELS.length; i++) {
+            drawMenuButton(g, BTN_X, PAUSE_Y + i * BTN_STEP, PAUSE_LABELS[i], true, i == hovered);
+        }
+        if (saveNoticeTicks > 0) {
+            g.setFont(MENU_FONT);
+            g.setColor(SELECTED);
+            g.drawString(SAVED_NOTICE, BTN_X + 92, PAUSE_Y + PAUSE_LABELS.length * BTN_STEP + 24);
+        }
+    }
+
+    /** Trả chỉ số nút Main Menu (0=Tiếp tục, 1=Thế giới mới, 2=Thoát) hoặc -1. */
+    public static int menuButtonAt(int mx, int my) {
+        return buttonAt(mx, my, MENU_Y, MENU_LABELS.length);
+    }
+
+    /** Trả chỉ số nút Pause Menu (0=Tiếp tục, 1=Lưu game, 2=Về Menu) hoặc -1. */
+    public static int pauseButtonAt(int mx, int my) {
+        return buttonAt(mx, my, PAUSE_Y, PAUSE_LABELS.length);
+    }
+
+    private static int buttonAt(int mx, int my, int startY, int count) {
+        if (mx < BTN_X || mx >= BTN_X + BTN_W || my < startY) {
+            return -1;
+        }
+        int offset = my - startY;
+        int index = offset / BTN_STEP;
+        return index >= 0 && index < count && offset % BTN_STEP < BTN_H ? index : -1;
+    }
+
+    private static void drawMenuButton(Graphics2D g, int x, int y, String label, boolean enabled, boolean hovered) {
+        g.setColor(!enabled ? CRAFT_DIM : (hovered ? CRAFT_HOVER : HUD));
+        g.fillRect(x, y, BTN_W, BTN_H);
+        g.setColor(hovered ? SELECTED : BORDER);
+        g.drawRect(x, y, BTN_W - 1, BTN_H - 1);
+        g.setFont(MENU_FONT);
+        g.setColor(enabled ? (hovered ? SELECTED : TEXT) : TEXT_DIM);
+        int textX = x + Math.max(16, (BTN_W - label.length() * 11) / 2);
+        g.drawString(label, textX, y + 30);
     }
 
     /** Kiểm tra chuột có nằm trong bảng chế tạo ở vị trí hiện tại. */
@@ -364,11 +454,12 @@ public final class WorldRenderer {
         }
         drawBar(g, 14, 66, 160, 16, player.hp(), player.maxHp(), HP_FILL);
         drawBar(g, 184, 66, 140, 16, player.mana(), player.maxMana(), MP_FILL);
+        g.drawImage(assets.heartIcon(), 16, 66, 16, 16, null);
         g.drawImage(assets.manaIcon(), 186, 66, 16, 16, null);
         g.setFont(HUD_FONT);
         g.setColor(TEXT);
-        g.drawString(HP_LABEL, 20, 78);
-        g.drawString(assets.numberText(player.hp()), 44, 78);
+        g.drawString(HP_LABEL, 36, 78);
+        g.drawString(assets.numberText(player.hp()), 58, 78);
         g.drawString(assets.numberText(player.mana()), 206, 78);
         g.drawString("DEF", 334, 78);
         g.drawString(assets.numberText(player.defense()), 362, 78);

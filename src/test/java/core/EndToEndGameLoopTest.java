@@ -186,13 +186,28 @@ public final class EndToEndGameLoopTest {
         assert player.countItem(Lootable.ITEM_WOOD) == 7 && world.chestAt(0).count(0) == 0;
         player.consumeItem(Lootable.ITEM_WOOD, 7);
         player.setBagSlot(10, Lootable.ITEM_WOOD, 7);
-        click(input, dummy, 74, 98, 0);
+        mouse(input, dummy, MouseEvent.MOUSE_PRESSED, 74, 98);
         update.invoke(engine);
         assert player.inventory().cursorCount() == 7;
         key(input, dummy, KeyEvent.VK_ESCAPE);
         update.invoke(engine);
         assert !input.isInventoryOpen() && !input.isCraftOpen() && world.activeChestIndex() == -1;
         assert !player.inventory().hasCursorItem() && player.countItem(Lootable.ITEM_WOOD) == 7;
+        mouse(input, dummy, MouseEvent.MOUSE_RELEASED, 74, 98);
+        update.invoke(engine);
+
+        // Lăn chuột đổi ô Hotbar (vòng qua 0..8) và click Hotbar khi đóng túi sẽ chọn ô đó.
+        input.mouseWheelMoved(new MouseWheelEvent(dummy, MouseEvent.MOUSE_WHEEL, 0, 0, 960, 500,
+            0, false, MouseWheelEvent.WHEEL_UNIT_SCROLL, 1, 1));
+        update.invoke(engine);
+        assert player.selectedSlot() == 3;
+        input.mouseWheelMoved(new MouseWheelEvent(dummy, MouseEvent.MOUSE_WHEEL, 0, 0, 960, 500,
+            0, false, MouseWheelEvent.WHEEL_UNIT_SCROLL, 1, -4));
+        update.invoke(engine);
+        assert player.selectedSlot() == 8;
+        click(input, dummy, 124, 24, 0);
+        update.invoke(engine);
+        assert player.selectedSlot() == 2 && player.canUseItem();
 
         player.setHotbarSlot(2, Lootable.ITEM_COPPER_HELMET, 1);
         mouse(input, dummy, MouseEvent.MOUSE_PRESSED, 960, 500);
@@ -205,8 +220,17 @@ public final class EndToEndGameLoopTest {
 
         player.setHotbarSlot(2, Lootable.ITEM_SWORD, 1);
         key(input, dummy, KeyEvent.VK_E);
+        // Click nhanh đồ ở túi phụ sẽ hoán đổi vào ô Hotbar đang cầm.
         player.setBagSlot(10, Lootable.ITEM_LENS, 3);
         click(input, dummy, 74, 98, 0);
+        update.invoke(engine);
+        assert !player.inventory().hasCursorItem() && player.selectedItemId() == Lootable.ITEM_LENS
+            && player.bagItemId(10) == Lootable.ITEM_SWORD;
+        click(input, dummy, 74, 98, 0);
+        update.invoke(engine);
+        assert player.selectedItemId() == Lootable.ITEM_SWORD && player.bagItemId(10) == Lootable.ITEM_LENS;
+        // Giữ kéo rồi click ngoài UI để ném đồ trên con trỏ.
+        mouse(input, dummy, MouseEvent.MOUSE_PRESSED, 74, 98);
         update.invoke(engine);
         assert player.inventory().cursorCount() == 3;
         world.time().setTicks(WorldTime.NIGHT_START + 100);
@@ -235,20 +259,32 @@ public final class EndToEndGameLoopTest {
         rightClick(input, dummy, sx, sy);
         update.invoke(engine);
         assert world.activeChestIndex() == 0;
+        // Click nhanh đồ ở rương sẽ hoán đổi vào ô Hotbar đang cầm.
+        world.chestAt(0).setSlot(0, Lootable.ITEM_RUBY, 2);
+        click(input, dummy, 24, 276, 0);
+        update.invoke(engine);
+        assert !player.inventory().hasCursorItem() && player.selectedItemId() == Lootable.ITEM_RUBY
+            && world.chestAt(0).itemId(0) == Lootable.ITEM_SWORD;
+        click(input, dummy, 24, 276, 0);
+        update.invoke(engine);
+        assert player.selectedItemId() == Lootable.ITEM_SWORD && world.chestAt(0).itemId(0) == Lootable.ITEM_RUBY;
+        world.chestAt(0).clearSlot(0);
         player.setBagSlot(10, Lootable.ITEM_RUBY, 2);
-        click(input, dummy, 74, 98, 0);
+        mouse(input, dummy, MouseEvent.MOUSE_PRESSED, 74, 98);
         update.invoke(engine);
         rightClick(input, dummy, sx, sy);
         update.invoke(engine);
         assert world.activeChestIndex() == -1 && !player.inventory().hasCursorItem();
         assert input.isInventoryOpen() && player.countItem(Lootable.ITEM_RUBY) == 2;
+        mouse(input, dummy, MouseEvent.MOUSE_RELEASED, 74, 98);
+        update.invoke(engine);
 
         rightClick(input, dummy, sx, sy);
         update.invoke(engine);
         assert world.activeChestIndex() == 0;
         player.consumeItem(Lootable.ITEM_RUBY, 2);
         player.setBagSlot(10, Lootable.ITEM_RUBY, 2);
-        click(input, dummy, 74, 98, 0);
+        mouse(input, dummy, MouseEvent.MOUSE_PRESSED, 74, 98);
         update.invoke(engine);
         var playerX = Entity.class.getDeclaredField("x");
         playerX.setAccessible(true);
@@ -256,6 +292,8 @@ public final class EndToEndGameLoopTest {
         update.invoke(engine);
         assert world.activeChestIndex() == -1 && !player.inventory().hasCursorItem();
         assert input.isInventoryOpen() && player.countItem(Lootable.ITEM_RUBY) == 2;
+        mouse(input, dummy, MouseEvent.MOUSE_RELEASED, 74, 98);
+        update.invoke(engine);
 
         player.respawn(world);
         camera.reset(player, world);
@@ -264,12 +302,14 @@ public final class EndToEndGameLoopTest {
         assert world.activeChestIndex() == 0;
         player.consumeItem(Lootable.ITEM_RUBY, 2);
         player.setBagSlot(10, Lootable.ITEM_RUBY, 2);
-        click(input, dummy, 74, 98, 0);
+        mouse(input, dummy, MouseEvent.MOUSE_PRESSED, 74, 98);
         update.invoke(engine);
         assert world.mineBlock(chestX, chestY, 100);
         update.invoke(engine);
         assert world.activeChestIndex() == -1 && !player.inventory().hasCursorItem();
         assert player.countItem(Lootable.ITEM_RUBY) == 2;
+        mouse(input, dummy, MouseEvent.MOUSE_RELEASED, 74, 98);
+        update.invoke(engine);
 
         for (int slot = 0; slot < player.inventory().bag().size(); slot++) {
             player.setBagSlot(slot, Lootable.ITEM_WOOD, Player.MAX_STACK);
@@ -278,13 +318,46 @@ public final class EndToEndGameLoopTest {
             world.dropAt(slot).spawn(32f, 32f, Lootable.ITEM_STONE, Player.MAX_STACK);
         }
         player.setBagSlot(10, Lootable.ITEM_RUBY, 2);
-        click(input, dummy, 74, 98, 0);
+        mouse(input, dummy, MouseEvent.MOUSE_PRESSED, 74, 98);
         update.invoke(engine);
         player.setBagSlot(10, Lootable.ITEM_WOOD, Player.MAX_STACK);
         key(input, dummy, KeyEvent.VK_E);
         update.invoke(engine);
         assert !input.isInventoryOpen() && !player.inventory().hasCursorItem();
         assert world.dropAt(0).itemId() == Lootable.ITEM_RUBY && world.dropAt(0).count() == 2;
+        mouse(input, dummy, MouseEvent.MOUSE_RELEASED, 74, 98);
+        update.invoke(engine);
+
+        // Kiểm thử bật/tắt bản đồ lớn bằng phím M, nút Menu/Pause và ESC sang trạng thái PAUSED.
+        key(input, dummy, KeyEvent.VK_M);
+        assert input.isMapOpen();
+        key(input, dummy, KeyEvent.VK_M);
+        assert !input.isMapOpen();
+        assert WorldRenderer.menuButtonAt(640, 360) == 0;
+        assert WorldRenderer.menuButtonAt(640, 424) == 1;
+        assert WorldRenderer.menuButtonAt(640, 488) == 2;
+        assert WorldRenderer.menuButtonAt(10, 10) == -1;
+        assert WorldRenderer.pauseButtonAt(640, 300) == 0;
+        assert WorldRenderer.pauseButtonAt(640, 364) == 1;
+        assert WorldRenderer.pauseButtonAt(640, 428) == 2;
+        assert WorldRenderer.pauseButtonAt(10, 10) == -1;
+
+        BufferedImage menuSurface = new BufferedImage(1280, 720, BufferedImage.TYPE_INT_ARGB);
+        WorldRenderer engineRenderer = (WorldRenderer) field(engine, "renderer");
+        Graphics2D mg = menuSurface.createGraphics();
+        try {
+            engineRenderer.renderMenu(mg, world, true, 640, 360);
+            engineRenderer.renderPause(mg, 640, 300, 60);
+        } finally {
+            mg.dispose();
+        }
+        // Khi không mở bảng UI nào, ESC chuyển sang PAUSED và ESC lần nữa quay lại PLAYING.
+        key(input, dummy, KeyEvent.VK_ESCAPE);
+        update.invoke(engine);
+        assert field(engine, "state").toString().equals("PAUSED");
+        key(input, dummy, KeyEvent.VK_ESCAPE);
+        update.invoke(engine);
+        assert field(engine, "state").toString().equals("PLAYING");
     }
 
     /** Đọc trạng thái của phiên chạy mà không mở cửa sổ. */

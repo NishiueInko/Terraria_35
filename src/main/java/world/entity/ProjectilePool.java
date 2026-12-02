@@ -45,6 +45,13 @@ public final class ProjectilePool {
         }
     }
 
+    /** Thu hồi toàn bộ đạn đang bay khi nạp lại hoặc tạo thế giới mới. */
+    public void clear() {
+        for (int i = 0; i < CAPACITY; i++) {
+            projectiles[i].deactivate();
+        }
+    }
+
     /** Trả tổng số slot cố định. */
     public int capacity() { return CAPACITY; }
 

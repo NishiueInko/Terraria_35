@@ -75,6 +75,9 @@ public final class Projectile {
         }
     }
 
+    /** Thu hồi ngay đạn về pool. */
+    void deactivate() { lifeTicks = 0; lastHitTarget = null; }
+
     /** Cho biết đạn còn tồn tại trong thế giới. */
     public boolean isActive() { return lifeTicks > 0; }
 

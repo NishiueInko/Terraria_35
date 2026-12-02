@@ -1,8 +1,10 @@
 package core;
 
 import client.AssetManager;
+import client.AudioManager;
 import client.Camera;
 import client.InputHandler;
+import client.Minimap;
 import client.WorldRenderer;
 import java.awt.Canvas;
 import java.awt.Dimension;
@@ -15,16 +17,19 @@ import javax.swing.Timer;
 import world.ChestStorage;
 import world.Inventory;
 import world.ItemContainer;
+import world.SaveManager;
 import world.World;
 import world.entity.Player;
 import world.item.Item;
+import world.item.PlaceableItem;
+import world.item.ToolItem;
+import world.item.WeaponItem;
 import world.crafting.Recipe;
 import world.wall.Wall;
 
 /** Canvas chủ động vẽ với ba bộ đệm và cập nhật vật lý, thế giới, vật phẩm ở 60 UPS. */
 public final class GameEngine extends Canvas {
     /** Mã tuần tự hóa do Canvas kế thừa hợp đồng Serializable. */
-    private static final long serialVersionUID = 1L;
     /** Kích thước vùng vẽ và tốc độ mục tiêu. */
     private static final int WIDTH = 1280, HEIGHT = 720, RATE = 60;
     /** Ngân sách thời gian và ngưỡng ngủ theo đơn vị nano giây. */
@@ -38,22 +43,40 @@ public final class GameEngine extends Canvas {
     /** Mã khe giáp và rương nối tiếp các ô túi để nhận diện nguồn kéo. */
     private static final int ARMOR_START = Inventory.BAG_SIZE, CHEST_START = ARMOR_START + Inventory.ARMOR_SIZE;
 
+    /** Trạng thái vòng đời của cửa sổ game: Menu chính, Đang chơi hoặc Tạm dừng. */
+    private enum GameState { MENU, PLAYING, PAUSED }
+
     // Trạng thái phiên chạy chỉ tồn tại trong bộ nhớ, không đi theo Canvas khi tuần tự hóa.
     private final transient World world = new World();
     private final transient Player player = new Player(world);
     private final transient Camera camera = new Camera(WIDTH, HEIGHT);
     private final transient InputHandler input = new InputHandler();
     private final transient WorldRenderer renderer = new WorldRenderer(new AssetManager(), WIDTH, HEIGHT);
+    private final transient Minimap minimap = new Minimap();
+    private final transient AudioManager audio;
     private final int maxCraftScroll = WorldRenderer.maxCraftScroll();
+    private GameState state;
     private int targetX = -1, targetY = -1;
-    private boolean showTarget, inventoryOpen, craftOpen, leftStartedInUi;
-    private int craftScroll, activeChestIndex = -1, dragSlot = -1;
+    private boolean showTarget, inventoryOpen, craftOpen, mapOpen, leftStartedInUi, hasSave;
+    private int craftScroll, activeChestIndex = -1, dragSlot = -1, saveNoticeTicks;
     private int lastMouseX = -1, lastMouseY = -1;
     private volatile boolean running = true;
     private volatile long frameStats = -1;
 
-    /** Gắn bộ điều khiển và xác định kích thước vùng vẽ. */
+    /** Khởi tạo trực tiếp ở trạng thái PLAYING (dùng cho kiểm thử không mở cửa sổ). */
     public GameEngine() {
+        this(null, GameState.PLAYING);
+    }
+
+    /** Khởi tạo với AudioManager và bắt đầu tại màn hình Main Menu. */
+    public GameEngine(AudioManager audio) {
+        this(audio, GameState.MENU);
+    }
+
+    private GameEngine(AudioManager audio, GameState initialState) {
+        this.audio = audio;
+        this.state = initialState;
+        this.hasSave = SaveManager.hasSave();
         setPreferredSize(new Dimension(WIDTH, HEIGHT));
         setIgnoreRepaint(true);
         setFocusable(true);
@@ -63,6 +86,7 @@ public final class GameEngine extends Canvas {
         addMouseWheelListener(input);
         addFocusListener(input);
         camera.reset(player, world);
+        minimap.rebuild(world);
         // Khởi tạo bảng Flyweight trước khi vòng lặp tra vật phẩm và tường.
         Item.getById(player.selectedItemId());
         Wall.getById(world.getWallId(0, 0));
@@ -73,14 +97,40 @@ public final class GameEngine extends Canvas {
         running = false;
     }
 
-    /** Cập nhật thế giới và điều phối các thao tác UI trước khi dùng vật phẩm. */
+    /** Cập nhật theo trạng thái MENU, PAUSED hoặc PLAYING. */
     private void update() {
+        if (state == GameState.MENU) {
+            updateMenu();
+            return;
+        }
+        if (state == GameState.PAUSED) {
+            updatePause();
+            return;
+        }
         boolean wasInventoryOpen = inventoryOpen;
         boolean useItem;
         boolean leftClicked, leftReleased, rightClicked, escapePressed, shift;
         int pressX, pressY, releaseX, releaseY, rightX, rightY, wheel;
+        int prevHp = player.hp();
+        int prevBagTotal = totalBagCount();
         // Đọc các cờ và tọa độ tương ứng cùng lúc với trạng thái phím.
         synchronized (input) {
+            escapePressed = input.consumeEscape();
+            if (escapePressed) {
+                boolean hadPanel = input.isInventoryOpen() || input.isCraftOpen()
+                    || input.isMapOpen() || activeChestIndex >= 0 || player.inventory().hasCursorItem();
+                if (!hadPanel) {
+                    state = GameState.PAUSED;
+                    saveNoticeTicks = 0;
+                    input.clear();
+                    playSfx(AudioManager.Sfx.UI_CLICK);
+                    return;
+                }
+                input.setInventoryOpen(false);
+                input.setCraftOpen(false);
+                input.setMapOpen(false);
+                playSfx(AudioManager.Sfx.UI_CLICK);
+            }
             player.update(world, input);
             lastMouseX = input.mouseX();
             lastMouseY = input.mouseY();
@@ -88,13 +138,9 @@ public final class GameEngine extends Canvas {
             leftClicked = input.consumeLeftClick();
             leftReleased = input.consumeLeftRelease();
             rightClicked = input.consumeRightClick();
-            escapePressed = input.consumeEscape();
-            if (escapePressed) {
-                input.setInventoryOpen(false);
-                input.setCraftOpen(false);
-            }
             inventoryOpen = input.isInventoryOpen();
             craftOpen = input.isCraftOpen();
+            mapOpen = input.isMapOpen();
             pressX = input.leftPressX();
             pressY = input.leftPressY();
             releaseX = input.leftReleaseX();
@@ -105,7 +151,14 @@ public final class GameEngine extends Canvas {
             wheel = input.consumeWheelDelta();
         }
         world.updateWorld(player);
+        minimap.sync(world, player);
         camera.follow(player, world);
+        if (player.hp() < prevHp) {
+            playSfx(AudioManager.Sfx.HIT);
+        }
+        if (totalBagCount() > prevBagTotal) {
+            playSfx(AudioManager.Sfx.PICKUP);
+        }
 
         int currentChest = world.activeChestIndex();
         if (currentChest >= 0 && (!inventoryOpen || !isChestInReach(currentChest))) {
@@ -123,8 +176,12 @@ public final class GameEngine extends Canvas {
             player.setAim(lastMouseX + camera.x(), lastMouseY + camera.y());
         }
         Inventory inventory = player.inventory();
-        if (craftOpen && wheel != 0) {
-            scrollCrafting(wheel);
+        if (wheel != 0) {
+            if (craftOpen && WorldRenderer.isInCraftPanel(lastMouseX, lastMouseY, inventoryOpen)) {
+                scrollCrafting(wheel);
+            } else {
+                selectHotbarSlot(Math.floorMod(player.selectedSlot() + wheel, Player.HOTBAR_SIZE));
+            }
         }
         if (leftClicked) {
             dragSlot = -1;
@@ -134,10 +191,11 @@ public final class GameEngine extends Canvas {
                 int direction = WorldRenderer.craftScrollButtonAt(pressX, pressY, inventoryOpen);
                 if (direction != 0) {
                     scrollCrafting(direction);
+                    playSfx(AudioManager.Sfx.UI_CLICK);
                 } else {
                     int recipe = WorldRenderer.craftRecipeAt(pressX, pressY, inventoryOpen, craftScroll);
-                    if (recipe >= 0) {
-                        Recipe.get(recipe).craft(world, player);
+                    if (recipe >= 0 && Recipe.get(recipe).craft(world, player)) {
+                        playSfx(AudioManager.Sfx.CRAFT);
                     }
                 }
             } else {
@@ -149,8 +207,14 @@ public final class GameEngine extends Canvas {
                         boolean wasEmpty = !inventory.hasCursorItem();
                         if (leftClickSlot(inventory, slot) && wasEmpty && inventory.hasCursorItem()) {
                             dragSlot = slot;
+                        } else if (wasEmpty && slot < Player.HOTBAR_SIZE) {
+                            selectHotbarSlot(slot);
                         }
                     }
+                } else if (!inventoryOpen && activeChestIndex < 0 && !inventory.hasCursorItem()
+                    && WorldRenderer.hotbarSlotAt(pressX, pressY) >= 0) {
+                    leftStartedInUi = true;
+                    selectHotbarSlot(WorldRenderer.hotbarSlotAt(pressX, pressY));
                 } else if (!pressedInUi && isInView(pressX, pressY)) {
                     inventory.dropCursor(world, player);
                 }
@@ -160,6 +224,8 @@ public final class GameEngine extends Canvas {
             int slot = uiSlotAt(releaseX, releaseY);
             if (slot >= 0 && slot != dragSlot) {
                 leftClickSlot(inventory, slot);
+            } else if (slot == dragSlot) {
+                quickSelectSlot(inventory, dragSlot);
             }
         }
         if (rightClicked) {
@@ -170,7 +236,7 @@ public final class GameEngine extends Canvas {
             }
         }
 
-        boolean blockUse = !mouseInView || isInUi(lastMouseX, lastMouseY) || inventory.hasCursorItem();
+        boolean blockUse = mapOpen || !mouseInView || isInUi(lastMouseX, lastMouseY) || inventory.hasCursorItem();
         targetX = mouseInView ? tileAt(lastMouseX, camera.x()) : -1;
         targetY = mouseInView ? tileAt(lastMouseY, camera.y()) : -1;
         boolean inReach = isInReach(targetX, targetY);
@@ -183,6 +249,7 @@ public final class GameEngine extends Canvas {
             }
             if (held.use(world, player, targetX, targetY, inReach)) {
                 player.triggerUse(held.useTicks());
+                playUseSfx(held);
             }
             // Cuốc có thể phá rương đang mở ngay trong lần dùng vật phẩm này.
             if (world.activeChestIndex() != activeChestIndex) {
@@ -196,6 +263,137 @@ public final class GameEngine extends Canvas {
         }
     }
 
+    /** Xử lý click 3 nút Main Menu: Tiếp tục, Thế giới mới, Thoát. */
+    private void updateMenu() {
+        boolean clicked;
+        int px, py;
+        synchronized (input) {
+            lastMouseX = input.mouseX();
+            lastMouseY = input.mouseY();
+            clicked = input.consumeLeftClick();
+            input.consumeLeftRelease();
+            input.consumeRightClick();
+            input.consumeEscape();
+            input.consumeWheelDelta();
+            input.useItem();
+            px = input.leftPressX();
+            py = input.leftPressY();
+        }
+        if (!clicked) {
+            return;
+        }
+        int btn = WorldRenderer.menuButtonAt(px, py);
+        if (btn == 0 && hasSave && SaveManager.load(world, player)) {
+            playSfx(AudioManager.Sfx.UI_CLICK);
+            enterPlaying();
+        } else if (btn == 1) {
+            playSfx(AudioManager.Sfx.UI_CLICK);
+            world.regenerate();
+            player.resetNewPlayer(world);
+            enterPlaying();
+        } else if (btn == 2) {
+            playSfx(AudioManager.Sfx.UI_CLICK);
+            stop();
+        }
+    }
+
+    /** Xử lý Pause Menu: ESC hoặc 3 nút Tiếp tục, Lưu game, Về Menu (tự lưu). */
+    private void updatePause() {
+        if (saveNoticeTicks > 0) {
+            saveNoticeTicks--;
+        }
+        boolean clicked, esc;
+        int px, py;
+        synchronized (input) {
+            lastMouseX = input.mouseX();
+            lastMouseY = input.mouseY();
+            clicked = input.consumeLeftClick();
+            input.consumeLeftRelease();
+            input.consumeRightClick();
+            esc = input.consumeEscape();
+            input.consumeWheelDelta();
+            input.useItem();
+            px = input.leftPressX();
+            py = input.leftPressY();
+        }
+        if (esc) {
+            playSfx(AudioManager.Sfx.UI_CLICK);
+            state = GameState.PLAYING;
+            return;
+        }
+        if (!clicked) {
+            return;
+        }
+        int btn = WorldRenderer.pauseButtonAt(px, py);
+        if (btn == 0) {
+            playSfx(AudioManager.Sfx.UI_CLICK);
+            state = GameState.PLAYING;
+        } else if (btn == 1) {
+            playSfx(AudioManager.Sfx.UI_CLICK);
+            if (SaveManager.save(world, player)) {
+                hasSave = true;
+                saveNoticeTicks = 120;
+            }
+        } else if (btn == 2) {
+            playSfx(AudioManager.Sfx.UI_CLICK);
+            if (SaveManager.save(world, player)) {
+                hasSave = true;
+            }
+            closeAllUi();
+            state = GameState.MENU;
+        }
+    }
+
+    private void enterPlaying() {
+        closeAllUi();
+        input.setSelectedSlot(player.selectedSlot());
+        minimap.rebuild(world);
+        minimap.sync(world, player);
+        camera.reset(player, world);
+        state = GameState.PLAYING;
+    }
+
+    private void closeAllUi() {
+        returnCursor();
+        world.closeChest();
+        activeChestIndex = -1;
+        inventoryOpen = false;
+        craftOpen = false;
+        mapOpen = false;
+        synchronized (input) {
+            input.setInventoryOpen(false);
+            input.setCraftOpen(false);
+            input.setMapOpen(false);
+            input.clear();
+        }
+    }
+
+    private void playSfx(AudioManager.Sfx sfx) {
+        if (audio != null) {
+            audio.playSfx(sfx);
+        }
+    }
+
+    private void playUseSfx(Item held) {
+        if (held instanceof ToolItem) {
+            playSfx(AudioManager.Sfx.DIG);
+        } else if (held instanceof PlaceableItem) {
+            playSfx(AudioManager.Sfx.PLACE);
+        } else if (held instanceof WeaponItem) {
+            playSfx(AudioManager.Sfx.SWING);
+        } else {
+            playSfx(AudioManager.Sfx.UI_CLICK);
+        }
+    }
+
+    private int totalBagCount() {
+        int total = 0;
+        for (int i = 0; i < Inventory.BAG_SIZE; i++) {
+            total += player.bagCount(i);
+        }
+        return total;
+    }
+
     /** Trả stack đang cầm và hủy nguồn kéo khi đóng hoặc đổi bảng rương. */
     private void returnCursor() {
         player.inventory().returnCursor(world, player);
@@ -205,6 +403,25 @@ public final class GameEngine extends Canvas {
     /** Cuộn theo hàng và giữ đủ công thức ở cuối bảng. */
     private void scrollCrafting(int rows) {
         craftScroll = (int) Math.max(0, Math.min(maxCraftScroll, (long) craftScroll + rows));
+    }
+
+    /** Đồng bộ ô Hotbar đang chọn giữa InputHandler và Player. */
+    private void selectHotbarSlot(int slot) {
+        input.setSelectedSlot(slot);
+        player.selectSlot(slot);
+    }
+
+    /** Click nhanh trên Hotbar sẽ chọn ô đó; trên túi phụ/rương sẽ hoán đổi vào ô đang cầm. */
+    private void quickSelectSlot(Inventory inventory, int slot) {
+        if (slot < Player.HOTBAR_SIZE) {
+            leftClickSlot(inventory, slot);
+            selectHotbarSlot(slot);
+        } else if (slot < ARMOR_START || slot >= CHEST_START) {
+            leftClickSlot(inventory, player.selectedSlot());
+            if (inventory.hasCursorItem()) {
+                leftClickSlot(inventory, slot);
+            }
+        }
     }
 
     /** Tính chỉ số ô đang hiển thị, kể cả Hotbar khi cần cất đồ còn trên con trỏ. */
@@ -266,6 +483,7 @@ public final class GameEngine extends Canvas {
         int tx = tileAt(x, camera.x());
         int ty = tileAt(y, camera.y());
         if (isInReach(tx, ty) && world.interactBlock(tx, ty, player)) {
+            playSfx(AudioManager.Sfx.UI_CLICK);
             int nextChest = world.activeChestIndex();
             if (activeChestIndex >= 0 && activeChestIndex != nextChest) {
                 returnCursor();
@@ -308,12 +526,20 @@ public final class GameEngine extends Canvas {
             || (craftOpen && WorldRenderer.isInCraftPanel(x, y, inventoryOpen));
     }
 
-    /** Thử vẽ một khung, nhường lượt cho vật lý nếu bộ đệm không còn hợp lệ. */
+    /** Thử vẽ một khung theo trạng thái hiện tại, nhường lượt nếu bộ đệm mất nội dung. */
     private boolean render(BufferStrategy buffers) {
         Graphics2D g = (Graphics2D) buffers.getDrawGraphics();
         try {
-            renderer.render(g, world, player, camera, targetX, targetY, showTarget, inventoryOpen,
-                craftOpen, craftScroll, activeChestIndex, lastMouseX, lastMouseY);
+            if (state == GameState.MENU) {
+                renderer.renderMenu(g, world, hasSave, lastMouseX, lastMouseY);
+            } else {
+                renderer.render(g, world, player, camera, targetX, targetY, showTarget, inventoryOpen,
+                    craftOpen, craftScroll, activeChestIndex, lastMouseX, lastMouseY, minimap,
+                    state == GameState.PLAYING && mapOpen);
+                if (state == GameState.PAUSED) {
+                    renderer.renderPause(g, lastMouseX, lastMouseY, saveNoticeTicks);
+                }
+            }
         } finally {
             g.dispose();
         }

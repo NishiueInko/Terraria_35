@@ -61,6 +61,7 @@ public final class AssetManager {
     private final BufferedImage[] player = new BufferedImage[20];
     private final BufferedImage[] swing = new BufferedImage[4];
     private final BufferedImage sky, daySky, mountains, target, craftIcon, treeTop, manaIcon;
+    private final BufferedImage logo, heartIcon, minimapFrame;
     private final AlphaComposite[] fadeComposites = new AlphaComposite[WorldTime.MAX_SKY_STEP + 1];
     private final Color[] shadeColors = new Color[WorldTime.MAX_SHADE_STEP + 1];
     private final Color[] lightShades = new Color[LightMap.MAX_LIGHT + 1];
@@ -100,6 +101,9 @@ public final class AssetManager {
         loadPlayerSprites();
         craftIcon = fitIcon(loadImage("UI/Craft_Toggle_0.png"));
         manaIcon = fitIcon(loadImage("Mana.png"));
+        logo = loadImage("Logo.png");
+        heartIcon = fitIcon(loadImage("Heart.png"));
+        minimapFrame = loadImage("UI/Minimap/Retro/MinimapFrame.png");
         BufferedImage skyGrad = loadImage("Background_0.png");
         BufferedImage sun = loadImage("Sun.png");
         daySky = buildDaySky(skyGrad, sun);
@@ -502,6 +506,15 @@ public final class AssetManager {
 
     /** Lấy biểu tượng Mana cho HUD. */
     public BufferedImage manaIcon() { return manaIcon; }
+
+    /** Lấy ảnh logo tiêu đề cho Main Menu. */
+    public BufferedImage logo() { return logo; }
+
+    /** Lấy biểu tượng trái tim HP cho HUD. */
+    public BufferedImage heartIcon() { return heartIcon; }
+
+    /** Lấy khung viền Minimap từ CalamityTexturePack. */
+    public BufferedImage minimapFrame() { return minimapFrame; }
 
     /** Lấy sprite ghép sẵn của người chơi theo trạng thái hoạt ảnh. */
     public BufferedImage player(int frame, int strike) { return strike >= 0 ? swing[strike] : player[frame]; }
