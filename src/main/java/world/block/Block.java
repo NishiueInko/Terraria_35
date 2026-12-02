@@ -11,7 +11,12 @@ public abstract class Block implements Lootable {
     /** Thứ tự phần tử trùng với mã byte trong bản đồ. */
     private static final Block[] REGISTRY = {
         new AirBlock(), new GrassBlock(), new DirtBlock(), new StoneBlock(),
-        new WorkbenchBlock(), new StoneBrickBlock()
+        new WorkbenchBlock(), new StoneBrickBlock(),
+        new OreBlock(OreBlock.COPPER_ID, 10, ITEM_COPPER_ORE),
+        new OreBlock(OreBlock.IRON_ID, 20, ITEM_IRON_ORE),
+        new OreBlock(OreBlock.GOLD_ID, 30, ITEM_GOLD_ORE),
+        new WoodBlock(), new TreeTrunkBlock(), new TorchBlock(),
+        new PlatformBlock(), new DoorClosedBlock(), new DoorOpenBlock(), new ChestBlock()
     };
 
     /** Tra đối tượng dùng chung cho mã do bản đồ quản lý. */
@@ -30,8 +35,23 @@ public abstract class Block implements Lootable {
     /** Cho biết người chơi có thể đào ô hay không. */
     public abstract boolean isBreakable();
 
-    /** Sức mạnh tối thiểu của cuốc để phá khối này. */
+    /** Sức mạnh tối thiểu của công cụ để phá khối này. */
     public abstract int requiredPower();
+
+    /** Cho biết khối có che kín ánh sáng và tường nền phía sau hay không. */
+    public boolean isFullOpaque() { return isSolid(); }
+
+    /** Cho biết khối có phải sàn xuyên một chiều hay không. */
+    public boolean isPlatform() { return false; }
+
+    /** Mức phát sáng nội tại của khối (0..15). */
+    public int lightEmission() { return 0; }
+
+    /** Loại công cụ bắt buộc để phá khối này. */
+    public ToolType requiredTool() { return ToolType.PICKAXE; }
+
+    /** Biến thể vẽ của ô tại (x, y); mặc định dùng bitmask 4 hướng. */
+    public int renderVariant(World world, int x, int y) { return mask(world, x, y); }
 
     /** Vẽ khối theo bốn ô kề. */
     public abstract void render(Graphics2D g, AssetManager assets, int mask, int x, int y);

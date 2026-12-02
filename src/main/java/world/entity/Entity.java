@@ -32,8 +32,13 @@ public abstract class Entity {
         onGround = false;
     }
 
-    /** Cập nhật trọng lực và giải va chạm độc lập theo từng trục. */
+    /** Cập nhật trọng lực và giải va chạm độc lập theo từng trục (mặc định không rơi xuyên sàn). */
     protected final void moveAndCollide(World world) {
+        moveAndCollide(world, false);
+    }
+
+    /** Cập nhật trọng lực, va chạm rắn và va chạm một chiều với PlatformBlock. */
+    protected final void moveAndCollide(World world, boolean dropThrough) {
         x += vx;
         if (vx != 0) {
             int lead = vx > 0 ? tile(x + width - EDGE) : tile(x);
@@ -46,12 +51,16 @@ public abstract class Entity {
             }
         }
 
+        float prevBottom = y + height;
         vy = Math.min(vy + GRAVITY, MAX_FALL_SPEED);
         y += vy;
         onGround = false;
         int lead = vy >= 0 ? tile(y + height - EDGE) : tile(y);
         for (int col = tile(x); col <= tile(x + width - EDGE); col++) {
-            if (world.isSolid(col, lead)) {
+            boolean hit = world.isSolid(col, lead)
+                || (vy >= 0 && !dropThrough && world.isPlatform(col, lead)
+                    && prevBottom <= lead * World.TILE_SIZE + 1f);
+            if (hit) {
                 onGround = vy >= 0;
                 y = onGround ? lead * World.TILE_SIZE - height : (lead + 1) * World.TILE_SIZE;
                 vy = 0;

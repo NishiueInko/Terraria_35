@@ -8,14 +8,23 @@ import world.item.Item;
 
 /** Lớp trừu tượng Flyweight đóng gói công thức chế tạo và bảng đăng ký tĩnh REGISTRY. */
 public abstract class Recipe implements Craftable {
-    /** Danh sách toàn bộ công thức trong game — thêm công thức mới chỉ cần thêm 1 dòng tại đây. */
+    /** Danh sách 15 công thức Giai đoạn 1 — thêm công thức mới chỉ cần thêm 1 dòng tại đây. */
     private static final Recipe[] REGISTRY = {
             new HandRecipe(Lootable.ITEM_DIRT_WALL, 4, Lootable.ITEM_DIRT, 1),
             new HandRecipe(Lootable.ITEM_STONE_WALL, 4, Lootable.ITEM_STONE, 1),
-            new HandRecipe(Lootable.ITEM_WORKBENCH, 1, Lootable.ITEM_DIRT, 4, Lootable.ITEM_STONE, 4),
+            new HandRecipe(Lootable.ITEM_WORKBENCH, 1, Lootable.ITEM_WOOD, 4),
+            new HandRecipe(Lootable.ITEM_TORCH, 3, Lootable.ITEM_WOOD, 1, Lootable.ITEM_GEL, 1),
+            new HandRecipe(Lootable.ITEM_PLATFORM, 2, Lootable.ITEM_WOOD, 1),
             new StationRecipe(WorkbenchBlock.ID, Lootable.ITEM_STONE_BRICK, 2, Lootable.ITEM_STONE, 2),
             new StationRecipe(WorkbenchBlock.ID, Lootable.ITEM_POTION, 1, Lootable.ITEM_GEL, 2, Lootable.ITEM_FOOD, 1),
-            new StationRecipe(WorkbenchBlock.ID, Lootable.ITEM_IRON_SWORD, 1, Lootable.ITEM_STONE, 10, Lootable.ITEM_GEL, 3)
+            new StationRecipe(WorkbenchBlock.ID, Lootable.ITEM_DOOR, 1, Lootable.ITEM_WOOD, 4),
+            new StationRecipe(WorkbenchBlock.ID, Lootable.ITEM_CHEST, 1, Lootable.ITEM_WOOD, 6, Lootable.ITEM_IRON_ORE, 2),
+            new StationRecipe(WorkbenchBlock.ID, Lootable.ITEM_COPPER_PICKAXE, 1, Lootable.ITEM_COPPER_ORE, 6, Lootable.ITEM_WOOD, 3),
+            new StationRecipe(WorkbenchBlock.ID, Lootable.ITEM_COPPER_SWORD, 1, Lootable.ITEM_COPPER_ORE, 6, Lootable.ITEM_WOOD, 2),
+            new StationRecipe(WorkbenchBlock.ID, Lootable.ITEM_IRON_PICKAXE, 1, Lootable.ITEM_IRON_ORE, 6, Lootable.ITEM_WOOD, 3),
+            new StationRecipe(WorkbenchBlock.ID, Lootable.ITEM_IRON_SWORD, 1, Lootable.ITEM_IRON_ORE, 6, Lootable.ITEM_WOOD, 2),
+            new StationRecipe(WorkbenchBlock.ID, Lootable.ITEM_GOLD_PICKAXE, 1, Lootable.ITEM_GOLD_ORE, 6, Lootable.ITEM_WOOD, 3),
+            new StationRecipe(WorkbenchBlock.ID, Lootable.ITEM_GOLD_SWORD, 1, Lootable.ITEM_GOLD_ORE, 6, Lootable.ITEM_WOOD, 2)
     };
 
     private final byte resultId;

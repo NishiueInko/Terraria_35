@@ -10,12 +10,14 @@ public final class EntityAndMobTest {
         World world = new World();
         Player player = new Player(world);
         assert player.hp() == Player.MAX_HP;
-        assert player.hotbarItemId(0) == Lootable.ITEM_PICKAXE && player.hotbarItemId(2) == Lootable.ITEM_SWORD;
+        assert player.hotbarItemId(0) == Lootable.ITEM_PICKAXE
+            && player.hotbarItemId(2) == Lootable.ITEM_SWORD
+            && player.hotbarItemId(3) == Lootable.ITEM_AXE;
 
         // Review Focus #3: Tràn stack 999 và kín 9 ô hotbar phải giữ lại phần dư trên DroppedItem
         assert player.pickupItem(Lootable.ITEM_DIRT, 1005, Player.MAX_STACK) == 0;
-        assert player.hotbarCount(3) == 999 && player.hotbarCount(4) == 6;
-        for (int slot = 5; slot < Player.HOTBAR_SIZE; slot++) {
+        assert player.hotbarCount(4) == 999 && player.hotbarCount(5) == 6;
+        for (int slot = 6; slot < Player.HOTBAR_SIZE; slot++) {
             player.pickupItem((byte) (10 + slot), 1, 1);
         }
         DroppedItem drop = new DroppedItem();
@@ -29,7 +31,7 @@ public final class EntityAndMobTest {
         assert player.takeDamage(30, 4f, -3f) && player.hp() == 70;
         assert !player.takeDamage(30, 4f, -3f);
         player.respawn(world);
-        assert player.hp() == Player.MAX_HP && player.hotbarCount(3) == 999;
+        assert player.hp() == Player.MAX_HP && player.hotbarCount(4) == 999;
 
         // Review Focus #4: SlimeMob (Neutral) không gây sát thương trước khi bị đánh, đuổi đánh sau khi bị đánh
         SlimeMob slime = new SlimeMob();

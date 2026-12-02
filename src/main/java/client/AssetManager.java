@@ -9,12 +9,22 @@ import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import javax.imageio.ImageIO;
+import world.LightMap;
 import world.Lootable;
 import world.World;
+import world.block.Block;
+import world.block.ChestBlock;
 import world.block.DirtBlock;
+import world.block.DoorClosedBlock;
+import world.block.DoorOpenBlock;
 import world.block.GrassBlock;
+import world.block.OreBlock;
+import world.block.PlatformBlock;
 import world.block.StoneBlock;
 import world.block.StoneBrickBlock;
+import world.block.TorchBlock;
+import world.block.TreeTrunkBlock;
+import world.block.WoodBlock;
 import world.block.WorkbenchBlock;
 import world.time.TimePhase;
 import world.time.WorldTime;
@@ -39,15 +49,16 @@ public final class AssetManager {
     /** Độ đục tối đa của lớp phủ bóng tối ban đêm. */
     private static final int MAX_SHADE_ALPHA = 150;
 
-    private final BufferedImage[][] tiles = new BufferedImage[6][TILE_COORDS.length];
+    private final BufferedImage[][] tiles = new BufferedImage[Block.count()][TILE_COORDS.length];
     private final BufferedImage[] walls = new BufferedImage[3];
-    private final BufferedImage[] itemIcons = new BufferedImage[15];
+    private final BufferedImage[] itemIcons = new BufferedImage[Lootable.ITEM_GOLD_SWORD + 1];
     private final BufferedImage[][] mobSprites = new BufferedImage[4][2];
     private final BufferedImage[] player = new BufferedImage[20];
     private final BufferedImage[] swing = new BufferedImage[4];
-    private final BufferedImage sky, daySky, mountains, target, craftIcon;
+    private final BufferedImage sky, daySky, mountains, target, craftIcon, treeTop;
     private final AlphaComposite[] fadeComposites = new AlphaComposite[WorldTime.MAX_SKY_STEP + 1];
     private final Color[] shadeColors = new Color[WorldTime.MAX_SHADE_STEP + 1];
+    private final Color[] lightShades = new Color[LightMap.MAX_LIGHT + 1];
     private final String[] numberTexts = new String[1000];
 
     /** Nạp toàn bộ texture từ đĩa, cắt/ghép sẵn và tạo bảng pha màu/chuỗi số một lần khi khởi động. */
@@ -57,6 +68,17 @@ public final class AssetManager {
         loadTiles(StoneBlock.ID, "Tiles_1.png");
         loadSingleTile(WorkbenchBlock.ID, "Item_36.png");
         loadTiles(StoneBrickBlock.ID, "Tiles_38.png");
+        loadTiles(OreBlock.COPPER_ID, "Tiles_7.png");
+        loadTiles(OreBlock.IRON_ID, "Tiles_6.png");
+        loadTiles(OreBlock.GOLD_ID, "Tiles_8.png");
+        loadTiles(WoodBlock.ID, "Tiles_30.png");
+        fillTileAll(TreeTrunkBlock.ID, scaleImage(loadImage("Tiles_5.png").getSubimage(0, 0, 20, 20), World.TILE_SIZE, World.TILE_SIZE, false));
+        treeTop = scaleImage(loadImage("Tree_Tops_0.png").getSubimage(0, 0, 80, 80), 96, 96, false);
+        fillTileAll(TorchBlock.ID, scaleImage(loadImage("Tiles_4.png").getSubimage(0, 0, 20, 20), World.TILE_SIZE, World.TILE_SIZE, false));
+        fillTileAll(PlatformBlock.ID, scaleImage(loadImage("Tiles_19.png").getSubimage(0, 0, 16, 16), World.TILE_SIZE, World.TILE_SIZE, false));
+        loadDoorTiles(DoorClosedBlock.ID, "Tiles_10.png");
+        loadDoorTiles(DoorOpenBlock.ID, "Tiles_11.png");
+        loadSingleTile(ChestBlock.ID, "Item_48.png");
         walls[DirtWall.ID] = loadWall("Wall_2.png");
         walls[StoneWall.ID] = loadWall("Wall_1.png");
         loadItemIcons();
@@ -75,6 +97,9 @@ public final class AssetManager {
         }
         for (int i = 0; i <= WorldTime.MAX_SHADE_STEP; i++) {
             shadeColors[i] = new Color(8, 12, 26, i * MAX_SHADE_ALPHA / WorldTime.MAX_SHADE_STEP);
+        }
+        for (int i = 0; i <= LightMap.MAX_LIGHT; i++) {
+            lightShades[i] = new Color(6, 9, 18, (LightMap.MAX_LIGHT - i) * 238 / LightMap.MAX_LIGHT);
         }
         for (int i = 0; i < numberTexts.length; i++) {
             numberTexts[i] = Integer.toString(i);
@@ -122,9 +147,23 @@ public final class AssetManager {
         } finally {
             g.dispose();
         }
+        fillTileAll(id, tile);
+    }
+
+    /** Gán chung một ảnh 32x32 cho toàn bộ 16 chỉ số mask của khối không dùng bitmask. */
+    private void fillTileAll(byte id, BufferedImage tile) {
         for (int mask = 0; mask < TILE_COORDS.length; mask++) {
             tiles[id][mask] = tile;
         }
+    }
+
+    /** Cắt nửa trên (variant 0) và nửa dưới (variant 1) của sprite cửa 2 ô từ sheet cửa Terraria. */
+    private void loadDoorTiles(byte id, String fileName) {
+        BufferedImage sheet = loadImage(fileName);
+        BufferedImage top = scaleImage(sheet.getSubimage(0, 0, 16, 26), World.TILE_SIZE, World.TILE_SIZE, false);
+        BufferedImage bottom = scaleImage(sheet.getSubimage(0, 26, 16, 26), World.TILE_SIZE, World.TILE_SIZE, false);
+        fillTileAll(id, top);
+        tiles[id][1] = bottom;
     }
 
     /** Cắt lõi 16x16 không viền đen ở ô (1, 1) của sprite sheet tường Terraria và phóng lên 32x32. */
@@ -153,6 +192,20 @@ public final class AssetManager {
         itemIcons[Lootable.ITEM_STONE_BRICK] = fitIcon(loadImage("Item_130.png"));
         itemIcons[Lootable.ITEM_POTION] = fitIcon(loadImage("Item_28.png"));
         itemIcons[Lootable.ITEM_IRON_SWORD] = fitIcon(loadImage("Item_4.png"));
+        itemIcons[Lootable.ITEM_AXE] = fitIcon(loadImage("Item_3506.png"));
+        itemIcons[Lootable.ITEM_WOOD] = fitIcon(loadImage("Item_9.png"));
+        itemIcons[Lootable.ITEM_COPPER_ORE] = fitIcon(loadImage("Item_12.png"));
+        itemIcons[Lootable.ITEM_IRON_ORE] = fitIcon(loadImage("Item_11.png"));
+        itemIcons[Lootable.ITEM_GOLD_ORE] = fitIcon(loadImage("Item_13.png"));
+        itemIcons[Lootable.ITEM_TORCH] = fitIcon(loadImage("Item_8.png"));
+        itemIcons[Lootable.ITEM_PLATFORM] = fitIcon(loadImage("Item_94.png"));
+        itemIcons[Lootable.ITEM_DOOR] = fitIcon(loadImage("Item_25.png"));
+        itemIcons[Lootable.ITEM_CHEST] = fitIcon(loadImage("Item_48.png"));
+        itemIcons[Lootable.ITEM_COPPER_PICKAXE] = fitIcon(tintImage(loadImage("Item_3509.png"), 1.0f, 0.72f, 0.52f, 1.0f));
+        itemIcons[Lootable.ITEM_IRON_PICKAXE] = fitIcon(loadImage("Item_1.png"));
+        itemIcons[Lootable.ITEM_GOLD_PICKAXE] = fitIcon(loadImage("Item_3521.png"));
+        itemIcons[Lootable.ITEM_COPPER_SWORD] = fitIcon(loadImage("Item_3508.png"));
+        itemIcons[Lootable.ITEM_GOLD_SWORD] = fitIcon(loadImage("Item_3520.png"));
     }
 
     /** Nạp và cắt 2 khung hoạt ảnh cho Bunny, Slime, Zombie và Wolf (lật ngang quay sang phải). */
@@ -332,6 +385,14 @@ public final class AssetManager {
 
     /** Lấy biểu tượng tiêu đề bảng chế tạo 24x24. */
     public BufferedImage craftIcon() { return craftIcon; }
+
+    /** Lấy ảnh tán lá cây 96x96 cho ô ngọn TreeTrunkBlock. */
+    public BufferedImage treeTop() { return treeTop; }
+
+    /** Lấy màu phủ tối theo mức sáng 0..15 đã tạo sẵn (Zero-GC). */
+    public Color lightShade(int level) {
+        return lightShades[Math.max(0, Math.min(LightMap.MAX_LIGHT, level))];
+    }
 
     /** Lấy sprite sinh vật theo mã loài (0..3) và khung hoạt ảnh (0..1). */
     public BufferedImage mobSprite(byte mobId, int frame) { return mobSprites[mobId][frame & 1]; }

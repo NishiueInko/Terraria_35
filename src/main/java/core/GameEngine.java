@@ -12,6 +12,7 @@ import java.awt.Toolkit;
 import java.awt.image.BufferStrategy;
 import java.util.concurrent.locks.LockSupport;
 import javax.swing.JFrame;
+import world.ChestStorage;
 import world.World;
 import world.entity.Player;
 import world.item.Item;
@@ -61,12 +62,14 @@ public final class GameEngine extends Canvas {
         running = false;
     }
 
-    /** Cập nhật người chơi, thế giới, camera, bảng chế tạo rồi điều phối đa hình Item.use(...). */
+    /** Cập nhật người chơi, thế giới, camera, bảng Crafting/Rương và điều phối đa hình Item/Interactable. */
     private void update() {
         int mouseX;
         int mouseY;
         boolean useItem;
-        boolean craftClicked;
+        boolean leftClicked;
+        boolean rightClicked;
+        boolean escapePressed;
         // Khóa qua toàn bộ lần đọc để EDT không xen một sự kiện giữa hai tọa độ.
         synchronized (input) {
             player.update(world, input);
@@ -74,17 +77,38 @@ public final class GameEngine extends Canvas {
             mouseY = input.mouseY();
             useItem = input.useItem();
             craftOpen = input.isCraftOpen();
-            craftClicked = input.consumeLeftClick();
+            leftClicked = input.consumeLeftClick();
+            rightClicked = input.consumeRightClick();
+            escapePressed = input.consumeEscape();
         }
         lastMouseX = mouseX;
         lastMouseY = mouseY;
         world.updateWorld(player);
         camera.follow(player, world);
 
+        if (escapePressed) {
+            input.setCraftOpen(false);
+            craftOpen = false;
+            world.closeChest();
+        }
+        if (craftOpen) {
+            world.closeChest();
+        }
+        int activeChest = world.activeChestIndex();
+        if (activeChest >= 0) {
+            ChestStorage chest = world.chestAt(activeChest);
+            float cdx = (chest.tileX() + 0.5f) * World.TILE_SIZE - player.centerX();
+            float cdy = (chest.tileY() + 0.5f) * World.TILE_SIZE - player.centerY();
+            if (!chest.isActive() || cdx * cdx + cdy * cdy > REACH * REACH) {
+                world.closeChest();
+                activeChest = -1;
+            }
+        }
+
         targetX = -1;
         targetY = -1;
         if (craftOpen && WorldRenderer.isInCraftPanel(mouseX, mouseY)) {
-            if (craftClicked) {
+            if (leftClicked) {
                 int idx = WorldRenderer.craftRecipeAt(mouseX, mouseY);
                 if (idx >= 0) {
                     Recipe.get(idx).craft(world, player);
@@ -92,6 +116,26 @@ public final class GameEngine extends Canvas {
             }
             showTarget = false;
             return;
+        }
+        if (activeChest >= 0) {
+            if (WorldRenderer.isInChestPanel(mouseX, mouseY)) {
+                if (leftClicked) {
+                    int slot = WorldRenderer.chestSlotAt(mouseX, mouseY);
+                    if (slot >= 0) {
+                        world.transferChestToPlayer(player, activeChest, slot);
+                    }
+                }
+                showTarget = false;
+                return;
+            }
+            int hotbarSlot = WorldRenderer.hotbarSlotAt(mouseX, mouseY);
+            if (hotbarSlot >= 0) {
+                if (leftClicked) {
+                    world.transferPlayerToChest(player, hotbarSlot, activeChest);
+                }
+                showTarget = false;
+                return;
+            }
         }
 
         int tx = -1;
@@ -105,6 +149,12 @@ public final class GameEngine extends Canvas {
             float dx = (tx + 0.5f) * size - player.centerX();
             float dy = (ty + 0.5f) * size - player.centerY();
             inReach = world.contains(tx, ty) && dx * dx + dy * dy <= REACH * REACH;
+        }
+        if (rightClicked && inReach && world.interactBlock(tx, ty, player)) {
+            if (world.activeChestIndex() >= 0) {
+                input.setCraftOpen(false);
+                craftOpen = false;
+            }
         }
         Item held = Item.getById(player.selectedItemId());
         showTarget = inReach && held != null && held.targetsTile();
@@ -126,7 +176,8 @@ public final class GameEngine extends Canvas {
     private boolean render(BufferStrategy buffers) {
         Graphics2D g = (Graphics2D) buffers.getDrawGraphics();
         try {
-            renderer.render(g, world, player, camera, targetX, targetY, showTarget, craftOpen, lastMouseX, lastMouseY);
+            renderer.render(g, world, player, camera, targetX, targetY, showTarget, craftOpen,
+                world.activeChestIndex(), lastMouseX, lastMouseY);
         } finally {
             g.dispose();
         }

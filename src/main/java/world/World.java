@@ -2,9 +2,15 @@ package world;
 
 import world.block.AirBlock;
 import world.block.Block;
-import world.block.DirtBlock;
-import world.block.GrassBlock;
+import world.block.ChestBlock;
+import world.block.DoorClosedBlock;
+import world.block.DoorOpenBlock;
+import world.block.Interactable;
+import world.block.PlatformBlock;
 import world.block.StoneBlock;
+import world.block.ToolType;
+import world.block.TorchBlock;
+import world.block.TreeTrunkBlock;
 import world.entity.BunnyMob;
 import world.entity.DroppedItem;
 import world.entity.Mob;
@@ -12,9 +18,9 @@ import world.entity.Player;
 import world.entity.SlimeMob;
 import world.entity.ZombieMob;
 import world.entity.WolfMob;
+import world.item.Item;
 import world.time.WorldTime;
 import world.wall.AirWall;
-import world.wall.DirtWall;
 import world.wall.StoneWall;
 import world.wall.Wall;
 
@@ -24,8 +30,8 @@ public final class World {
     public static final int WIDTH = 400, HEIGHT = 150, TILE_SIZE = 32;
     /** Kích thước biên thế giới tính bằng pixel. */
     public static final int PIXEL_WIDTH = WIDTH * TILE_SIZE, PIXEL_HEIGHT = HEIGHT * TILE_SIZE;
-    /** Dung lượng pool vật phẩm rơi, pool sinh vật và giới hạn sinh vật hoạt động đồng thời. */
-    public static final int DROP_POOL_SIZE = 128, MOB_POOL_SIZE = 32, MAX_ACTIVE_MOBS = 12;
+    /** Dung lượng pool vật phẩm rơi, pool sinh vật, giới hạn sinh vật hoạt động và pool rương. */
+    public static final int DROP_POOL_SIZE = 128, MOB_POOL_SIZE = 32, MAX_ACTIVE_MOBS = 12, CHEST_POOL_SIZE = 16;
     /** Chu kỳ sinh quái (tick) và khoảng cách sinh/thu hồi tính theo ô. */
     private static final int SPAWN_INTERVAL = 150, SPAWN_MIN_TILES = 24, SPAWN_MAX_TILES = 42;
     private static final float DESPAWN_PIXELS = 65f * TILE_SIZE;
@@ -33,23 +39,17 @@ public final class World {
     private final byte[] tiles = new byte[WIDTH * HEIGHT];
     private final byte[] walls = new byte[WIDTH * HEIGHT];
     private final WorldTime time = new WorldTime();
+    private final LightMap lightMap = new LightMap();
     private final DroppedItem[] drops = new DroppedItem[DROP_POOL_SIZE];
     private final Mob[] mobPool = new Mob[MOB_POOL_SIZE];
+    private final ChestStorage[] chests = new ChestStorage[CHEST_POOL_SIZE];
+    private int activeChestIndex = -1;
     private long rngSeed = 0x9e3779b97f4a7c15L;
     private int spawnTimer;
 
     /** Sinh địa hình khối, tường nền tự nhiên và khởi tạo sẵn các Object Pool. */
     public World() {
-        for (int x = 0; x < WIDTH; x++) {
-            int surface = surfaceY(x);
-            int depth = 4 + (int) (2 + 1.9 * Math.sin(x * 0.081 + 1.2));
-            tiles[surface * WIDTH + x] = GrassBlock.ID;
-            for (int y = surface + 1; y < HEIGHT; y++) {
-                boolean dirt = y <= surface + depth;
-                tiles[y * WIDTH + x] = dirt ? DirtBlock.ID : StoneBlock.ID;
-                walls[y * WIDTH + x] = dirt ? DirtWall.ID : StoneWall.ID;
-            }
-        }
+        WorldGenerator.generate(tiles, walls, this);
         for (int i = 0; i < DROP_POOL_SIZE; i++) {
             drops[i] = new DroppedItem();
         }
@@ -59,6 +59,10 @@ public final class World {
             mobPool[16 + i] = new ZombieMob();
             mobPool[24 + i] = new WolfMob();
         }
+        for (int i = 0; i < CHEST_POOL_SIZE; i++) {
+            chests[i] = new ChestStorage();
+        }
+        lightMap.updateIfNeeded(this);
     }
 
     /** Tính mặt đất ban đầu từ các sóng dài và ngắn chồng lên nhau. */
@@ -91,39 +95,105 @@ public final class World {
         return Block.getById(getBlockId(x, y)).isSolid();
     }
 
-    /** Đào khối bằng sức mạnh cuốc và rơi vật phẩm tại tâm ô. */
+    /** Tra xem ô có phải sàn xuyên một chiều hay không. */
+    public boolean isPlatform(int x, int y) {
+        return Block.getById(getBlockId(x, y)).isPlatform();
+    }
+
+    /** Đào khối bằng cuốc (giữ tương thích cho các lời gọi cũ). */
     public boolean mineBlock(int x, int y, int pickaxePower) {
-        if (!contains(x, y)) {
+        return mineBlock(x, y, pickaxePower, ToolType.PICKAXE);
+    }
+
+    /** Đào khối theo loại công cụ và sức mạnh; chặt thân cây sẽ đốn dây chuyền lên ngọn. */
+    public boolean mineBlock(int x, int y, int power, ToolType toolType) {
+        if (!contains(x, y) || toolType == null) {
             return false;
         }
-        Block block = Block.getById(getBlockId(x, y));
-        if (!block.isBreakable() || pickaxePower < block.requiredPower()) {
+        byte id = getBlockId(x, y);
+        Block block = Block.getById(id);
+        if (!block.isBreakable() || block.requiredTool() != toolType || power < block.requiredPower()) {
             return false;
+        }
+        if (id == TreeTrunkBlock.ID) {
+            int cy = y;
+            while (cy >= 0 && tiles[cy * WIDTH + x] == TreeTrunkBlock.ID) {
+                tiles[cy * WIDTH + x] = AirBlock.ID;
+                spawnDrop((x + 0.5f) * TILE_SIZE, (cy + 0.5f) * TILE_SIZE, block.lootItemId(), block.lootCount());
+                cy--;
+            }
+            lightMap.markDirty();
+            return true;
+        }
+        if (id == DoorClosedBlock.ID || id == DoorOpenBlock.ID) {
+            breakDoorPair(x, y);
+            return true;
+        }
+        if (id == ChestBlock.ID) {
+            breakChest(x, y);
+            return true;
         }
         tiles[y * WIDTH + x] = AirBlock.ID;
         spawnDrop((x + 0.5f) * TILE_SIZE, (y + 0.5f) * TILE_SIZE, block.lootItemId(), block.lootCount());
+        lightMap.markDirty();
+        breakUnsupportedNeighbors(x, y);
         return true;
     }
 
-    /** Đặt khối rắn khi có điểm tựa (4 khối kề hoặc tường nền) và không đè Player/Mob sống. */
+    /** Đặt khối vào ô trống theo quy tắc đa hình của khối rắn, đuốc, sàn, cửa 2 ô và rương. */
     public boolean placeBlock(int x, int y, byte blockId, Player player) {
         if (!contains(x, y) || blockId <= AirBlock.ID || blockId >= Block.count()
-            || !Block.getById(blockId).isSolid() || isSolid(x, y) || !hasBlockSupport(x, y)
-            || player.overlapsTile(x, y)) {
+            || getBlockId(x, y) != AirBlock.ID) {
             return false;
         }
-        for (int i = 0; i < MOB_POOL_SIZE; i++) {
-            if (mobPool[i].isActive() && mobPool[i].overlapsTile(x, y)) {
+        if (blockId == DoorClosedBlock.ID) {
+            if (!contains(x, y - 1) || getBlockId(x, y - 1) != AirBlock.ID || !isSolid(x, y + 1)
+                || overlapsAnyEntity(x, y, player) || overlapsAnyEntity(x, y - 1, player)) {
                 return false;
             }
+            tiles[y * WIDTH + x] = DoorClosedBlock.ID;
+            tiles[(y - 1) * WIDTH + x] = DoorClosedBlock.ID;
+            lightMap.markDirty();
+            return true;
+        }
+        if (blockId == ChestBlock.ID) {
+            int slot = findFreeChestSlot();
+            if (!isSolid(x, y + 1) || slot < 0) {
+                return false;
+            }
+            chests[slot].activate(x, y);
+            tiles[y * WIDTH + x] = ChestBlock.ID;
+            lightMap.markDirty();
+            return true;
+        }
+        if (blockId == PlatformBlock.ID) {
+            if (!hasPlatformSupport(x, y)) {
+                return false;
+            }
+            tiles[y * WIDTH + x] = PlatformBlock.ID;
+            lightMap.markDirty();
+            return true;
+        }
+        Block block = Block.getById(blockId);
+        if (block.isSolid()) {
+            if (!hasBlockSupport(x, y) || overlapsAnyEntity(x, y, player)) {
+                return false;
+            }
+        } else if (blockId == TorchBlock.ID) {
+            if (!hasBlockSupport(x, y)) {
+                return false;
+            }
+        } else {
+            return false;
         }
         tiles[y * WIDTH + x] = blockId;
+        lightMap.markDirty();
         return true;
     }
 
-    /** Đập tường nền lộ sáng (!isSolid) bằng búa và rơi vật phẩm tường. */
+    /** Đập tường nền tại ô AirBlock bằng búa và rơi vật phẩm tường. */
     public boolean mineWall(int x, int y, int hammerPower) {
-        if (!contains(x, y) || isSolid(x, y)) {
+        if (!contains(x, y) || getBlockId(x, y) != AirBlock.ID) {
             return false;
         }
         Wall wall = Wall.getById(getWallId(x, y));
@@ -132,6 +202,8 @@ public final class World {
         }
         walls[y * WIDTH + x] = AirWall.ID;
         spawnDrop((x + 0.5f) * TILE_SIZE, (y + 0.5f) * TILE_SIZE, wall.lootItemId(), wall.lootCount());
+        lightMap.markDirty();
+        breakUnsupportedNeighbors(x, y);
         return true;
     }
 
@@ -142,7 +214,216 @@ public final class World {
             return false;
         }
         walls[y * WIDTH + x] = wallId;
+        lightMap.markDirty();
         return true;
+    }
+
+    /** Kiểm tra một ô có đang chồng lấp lên người chơi hoặc bất kỳ Mob sống nào hay không. */
+    private boolean overlapsAnyEntity(int x, int y, Player player) {
+        if (player != null && player.overlapsTile(x, y)) {
+            return true;
+        }
+        for (int i = 0; i < MOB_POOL_SIZE; i++) {
+            if (mobPool[i].isActive() && mobPool[i].overlapsTile(x, y)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /** Tự phá các khối phụ thuộc điểm tựa (như Đuốc) quanh ô (x, y) vừa bị đào. */
+    private void breakUnsupportedNeighbors(int x, int y) {
+        checkSupport(x, y);
+        checkSupport(x, y - 1);
+        checkSupport(x + 1, y);
+        checkSupport(x, y + 1);
+        checkSupport(x - 1, y);
+    }
+
+    /** Kiểm tra và phá khối phụ thuộc điểm tựa (Đuốc, Cửa, Rương) tại ô (nx, ny). */
+    private void checkSupport(int nx, int ny) {
+        if (!contains(nx, ny)) {
+            return;
+        }
+        byte id = tiles[ny * WIDTH + nx];
+        if (id == TorchBlock.ID && !hasBlockSupport(nx, ny)) {
+            tiles[ny * WIDTH + nx] = AirBlock.ID;
+            spawnDrop((nx + 0.5f) * TILE_SIZE, (ny + 0.5f) * TILE_SIZE, Lootable.ITEM_TORCH, 1);
+            lightMap.markDirty();
+        } else if ((id == DoorClosedBlock.ID || id == DoorOpenBlock.ID) && !isSolid(nx, doorBottomY(nx, ny) + 1)) {
+            breakDoorPair(nx, ny);
+        } else if (id == ChestBlock.ID && !isSolid(nx, ny + 1)) {
+            breakChest(nx, ny);
+        }
+    }
+
+    /** Kích hoạt tương tác chuột phải đa hình lên khối cài đặt Interactable. */
+    public boolean interactBlock(int x, int y, Player player) {
+        if (!contains(x, y)) {
+            return false;
+        }
+        Block block = Block.getById(getBlockId(x, y));
+        return block instanceof Interactable interactable && interactable.interact(this, player, x, y);
+    }
+
+    /** Đóng hoặc mở cặp 2 ô cửa cùng loại; từ chối đóng nếu Player hoặc Mob đang đứng trong khung cửa. */
+    public boolean toggleDoor(int x, int y, Player player) {
+        if (!contains(x, y)) {
+            return false;
+        }
+        byte id = getBlockId(x, y);
+        if (id != DoorClosedBlock.ID && id != DoorOpenBlock.ID) {
+            return false;
+        }
+        int bottomY = doorBottomY(x, y);
+        int topY = bottomY - 1;
+        if (!contains(x, topY) || tiles[topY * WIDTH + x] != id || tiles[bottomY * WIDTH + x] != id) {
+            return false;
+        }
+        if (id == DoorOpenBlock.ID
+            && (overlapsAnyEntity(x, bottomY, player) || overlapsAnyEntity(x, topY, player))) {
+            return false;
+        }
+        byte nextId = id == DoorClosedBlock.ID ? DoorOpenBlock.ID : DoorClosedBlock.ID;
+        tiles[bottomY * WIDTH + x] = nextId;
+        tiles[topY * WIDTH + x] = nextId;
+        lightMap.markDirty();
+        return true;
+    }
+
+    /** Bật/tắt bảng rương đang mở ứng với ô rương (x, y). */
+    public boolean toggleChest(int x, int y) {
+        int idx = findChestIndex(x, y);
+        if (idx < 0) {
+            return false;
+        }
+        activeChestIndex = activeChestIndex == idx ? -1 : idx;
+        return true;
+    }
+
+    /** Đóng bảng rương đang mở nếu có. */
+    public void closeChest() { activeChestIndex = -1; }
+
+    /** Trả chỉ số rương đang mở trong pool (0..15) hoặc -1 nếu không mở rương. */
+    public int activeChestIndex() { return activeChestIndex; }
+
+    /** Tìm chỉ số rương trong pool theo tọa độ ô (x, y), trả -1 nếu không có. */
+    public int findChestIndex(int x, int y) {
+        for (int i = 0; i < CHEST_POOL_SIZE; i++) {
+            if (chests[i].matches(x, y)) {
+                return i;
+            }
+        }
+        return -1;
+    }
+
+    /** Trả đối tượng ChestStorage tại chỉ số index trong pool. */
+    public ChestStorage chestAt(int index) { return chests[index]; }
+
+    /** Chuyển tối đa stack từ một ô Hotbar của Player vào rương; phần dư giữ nguyên ở Hotbar. */
+    public boolean transferPlayerToChest(Player player, int hotbarSlot, int chestIndex) {
+        if (player == null || hotbarSlot < 0 || hotbarSlot >= Player.HOTBAR_SIZE
+            || chestIndex < 0 || chestIndex >= CHEST_POOL_SIZE || !chests[chestIndex].isActive()) {
+            return false;
+        }
+        byte id = player.hotbarItemId(hotbarSlot);
+        int count = player.hotbarCount(hotbarSlot);
+        if (id == Lootable.ITEM_NONE || count <= 0) {
+            return false;
+        }
+        Item item = Item.getById(id);
+        int maxStack = item != null ? item.maxStack() : Player.MAX_STACK;
+        int leftover = chests[chestIndex].deposit(id, count, maxStack);
+        if (leftover == count) {
+            return false;
+        }
+        player.setHotbarSlot(hotbarSlot, id, leftover);
+        return true;
+    }
+
+    /** Chuyển tối đa stack từ một ô rương sang Hotbar của Player; phần dư giữ nguyên trong rương. */
+    public boolean transferChestToPlayer(Player player, int chestIndex, int chestSlot) {
+        if (player == null || chestIndex < 0 || chestIndex >= CHEST_POOL_SIZE
+            || !chests[chestIndex].isActive() || chestSlot < 0 || chestSlot >= ChestStorage.SLOT_COUNT) {
+            return false;
+        }
+        ChestStorage chest = chests[chestIndex];
+        byte id = chest.itemId(chestSlot);
+        int count = chest.count(chestSlot);
+        if (id == Lootable.ITEM_NONE || count <= 0) {
+            return false;
+        }
+        Item item = Item.getById(id);
+        int maxStack = item != null ? item.maxStack() : Player.MAX_STACK;
+        int leftover = player.pickupItem(id, count, maxStack);
+        if (leftover == count) {
+            return false;
+        }
+        chest.setSlot(chestSlot, id, leftover);
+        return true;
+    }
+
+    /** Xác định hàng y của nửa dưới cửa dựa vào ô liền kề cùng mã cửa. */
+    private int doorBottomY(int x, int y) {
+        byte id = tiles[y * WIDTH + x];
+        return contains(x, y + 1) && tiles[(y + 1) * WIDTH + x] == id ? y + 1 : y;
+    }
+
+    /** Phá trọn cặp 2 ô cửa và rơi đúng 1 vật phẩm cửa. */
+    private void breakDoorPair(int x, int y) {
+        byte id = tiles[y * WIDTH + x];
+        int bottomY = doorBottomY(x, y);
+        int topY = bottomY - 1;
+        tiles[bottomY * WIDTH + x] = AirBlock.ID;
+        if (contains(x, topY) && tiles[topY * WIDTH + x] == id) {
+            tiles[topY * WIDTH + x] = AirBlock.ID;
+        }
+        spawnDrop((x + 0.5f) * TILE_SIZE, (bottomY + 0.5f) * TILE_SIZE, Lootable.ITEM_DOOR, 1);
+        lightMap.markDirty();
+        breakUnsupportedNeighbors(x, bottomY);
+        if (contains(x, topY)) {
+            breakUnsupportedNeighbors(x, topY);
+        }
+    }
+
+    /** Phá rương, rơi toàn bộ đồ đang chứa, thu hồi slot pool và rơi 1 vật phẩm rương. */
+    private void breakChest(int x, int y) {
+        float cx = (x + 0.5f) * TILE_SIZE;
+        float cy = (y + 0.5f) * TILE_SIZE;
+        int idx = findChestIndex(x, y);
+        if (idx >= 0) {
+            ChestStorage chest = chests[idx];
+            for (int i = 0; i < ChestStorage.SLOT_COUNT; i++) {
+                if (chest.itemId(i) != Lootable.ITEM_NONE && chest.count(i) > 0) {
+                    spawnDrop(cx, cy, chest.itemId(i), chest.count(i));
+                }
+            }
+            chest.deactivate();
+            if (activeChestIndex == idx) {
+                activeChestIndex = -1;
+            }
+        }
+        tiles[y * WIDTH + x] = AirBlock.ID;
+        spawnDrop(cx, cy, Lootable.ITEM_CHEST, 1);
+        lightMap.markDirty();
+        breakUnsupportedNeighbors(x, y);
+    }
+
+    /** Tìm slot rảnh đầu tiên trong pool 16 rương, trả -1 nếu đã đầy. */
+    private int findFreeChestSlot() {
+        for (int i = 0; i < CHEST_POOL_SIZE; i++) {
+            if (!chests[i].isActive()) {
+                return i;
+            }
+        }
+        return -1;
+    }
+
+    /** Kiểm tra điểm tựa cho sàn: 4 ô kề là khối rắn hoặc sàn khác, hoặc có tường nền. */
+    private boolean hasPlatformSupport(int x, int y) {
+        return hasBlockSupport(x, y)
+            || (y > 0 && isPlatform(x, y - 1)) || (x < WIDTH - 1 && isPlatform(x + 1, y))
+            || (y < HEIGHT - 1 && isPlatform(x, y + 1)) || (x > 0 && isPlatform(x - 1, y));
     }
 
     /** Sinh vật phẩm rơi: ưu tiên gộp trong bán kính 28 px, hết slot thì thu hồi cụm cũ nhất. */
@@ -239,6 +520,7 @@ public final class World {
                 drops[i].update(this, player, Player.MAX_STACK);
             }
         }
+        lightMap.updateIfNeeded(this);
     }
 
     /** Thử sinh một Mob phù hợp pha thời gian trên mặt đất cách người chơi 24..42 ô. */
@@ -316,6 +598,12 @@ public final class World {
 
     /** Trả bộ đếm chu kỳ ngày/đêm của thế giới. */
     public WorldTime time() { return time; }
+
+    /** Trả lưới ánh sáng Zero-GC của thế giới. */
+    public LightMap lightMap() { return lightMap; }
+
+    /** Trả mức sáng (0..15) tại ô (x, y). */
+    public int lightLevel(int x, int y) { return lightMap.levelAt(x, y); }
 
     /** Trả dung lượng pool vật phẩm rơi để duyệt chỉ số Zero-GC. */
     public int dropCapacity() { return DROP_POOL_SIZE; }

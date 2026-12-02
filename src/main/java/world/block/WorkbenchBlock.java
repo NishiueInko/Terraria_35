@@ -13,6 +13,9 @@ public class WorkbenchBlock extends Block {
     public boolean isSolid() { return true; }
 
     @Override
+    public boolean isFullOpaque() { return false; }
+
+    @Override
     public boolean isBreakable() { return true; }
 
     @Override

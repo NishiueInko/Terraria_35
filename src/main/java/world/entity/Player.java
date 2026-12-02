@@ -20,7 +20,7 @@ public final class Player extends LivingEntity {
     private final int[] hotbarCounts = new int[HOTBAR_SIZE];
     private int selectedSlot, walkTicks, swingTicks, useCooldown;
 
-    /** Đặt chân trên mặt cỏ cột trung tâm và cấp sẵn Cuốc, Búa, Kiếm ở 3 ô đầu. */
+    /** Đặt chân trên mặt cỏ cột trung tâm và cấp sẵn Cuốc, Búa, Kiếm, Rìu ở 4 ô đầu. */
     public Player(World world) {
         super(WIDTH, HEIGHT, spawnX(), spawnY(world), MAX_HP);
         onGround = true;
@@ -30,6 +30,8 @@ public final class Player extends LivingEntity {
         hotbarCounts[1] = 1;
         hotbarIds[2] = Lootable.ITEM_SWORD;
         hotbarCounts[2] = 1;
+        hotbarIds[3] = Lootable.ITEM_AXE;
+        hotbarCounts[3] = 1;
     }
 
     /** Tính hoành độ xuất phát tại tâm cột giữa bản đồ. */
@@ -61,7 +63,8 @@ public final class Player extends LivingEntity {
             vy = -JUMP_SPEED;
         }
         selectSlot(input.selectedSlot());
-        moveAndCollide(world);
+        boolean dropThrough = input.down(KeyEvent.VK_S) || input.down(KeyEvent.VK_DOWN);
+        moveAndCollide(world, dropThrough);
         walkTicks = onGround && vx != 0 ? (walkTicks + 1) % 56 : 0;
         if (swingTicks > 0) {
             swingTicks--;
@@ -164,6 +167,20 @@ public final class Player extends LivingEntity {
                     hotbarIds[i] = Lootable.ITEM_NONE;
                 }
             }
+        }
+    }
+
+    /** Gán trực tiếp mã vật phẩm và số lượng cho một ô hotbar (phục vụ chuyển đồ với rương). */
+    public void setHotbarSlot(int slot, byte itemId, int count) {
+        if (slot < 0 || slot >= HOTBAR_SIZE) {
+            return;
+        }
+        if (itemId == Lootable.ITEM_NONE || count <= 0) {
+            hotbarIds[slot] = Lootable.ITEM_NONE;
+            hotbarCounts[slot] = 0;
+        } else {
+            hotbarIds[slot] = itemId;
+            hotbarCounts[slot] = count;
         }
     }
 

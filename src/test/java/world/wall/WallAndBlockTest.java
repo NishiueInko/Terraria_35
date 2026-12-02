@@ -19,9 +19,14 @@ public final class WallAndBlockTest {
 
         AssetManager assets = new AssetManager();
         assert assets.daySky() != null && assets.wall(DirtWall.ID) != null && assets.wall(StoneWall.ID) != null;
-        for (byte id = 1; id <= Lootable.ITEM_FOOD; id++) {
-            assert assets.itemIcon(id) != null;
+        for (byte id = 1; id < Block.count(); id++) {
+            assert assets.tile(id, 0) != null : "Thiếu tile cho block ID " + id;
         }
+        for (byte id = 1; id <= Lootable.ITEM_GOLD_SWORD; id++) {
+            assert assets.itemIcon(id) != null : "Thiếu icon cho item ID " + id;
+        }
+        assert assets.treeTop() != null;
+        assert assets.lightShade(0) != null && assets.lightShade(15) != null;
         assert assets.mobSprite(TimePhase.MOB_BUNNY, 0) != null;
         assert assets.mobSprite(TimePhase.MOB_SLIME, 1) != null;
         assert assets.mobSprite(TimePhase.MOB_ZOMBIE, 0) != null;

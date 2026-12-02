@@ -6,11 +6,12 @@ import java.awt.Font;
 import java.awt.Graphics2D;
 import java.awt.RenderingHints;
 import java.awt.image.BufferedImage;
+import world.ChestStorage;
+import world.LightMap;
 import world.Lootable;
 import world.World;
 import world.block.AirBlock;
 import world.block.Block;
-import world.block.WorkbenchBlock;
 import world.crafting.Recipe;
 import world.entity.DroppedItem;
 import world.entity.Mob;
@@ -39,9 +40,12 @@ public final class WorldRenderer {
     private static final String HP_LABEL = "HP";
     private static final String CRAFT_HINT = "[C] Chế tạo";
     private static final String CRAFT_TITLE = "Chế tạo [C]";
+    private static final String CHEST_TITLE = "Rương [ESC]";
     private static final String CRAFT_ARROW = "<-";
-    /** Kích thước cố định của bảng chế tạo bên dưới thanh máu. */
-    private static final int CRAFT_X = 14, CRAFT_Y = 92, CRAFT_W = 276, CRAFT_HEADER_H = 28, CRAFT_ROW_H = 34;
+    /** Kích thước cố định của bảng chế tạo 2 cột và bảng rương 9 ô bên dưới thanh máu. */
+    private static final int CRAFT_X = 14, CRAFT_Y = 92, CRAFT_COLS = 2, CRAFT_COL_W = 268;
+    private static final int CRAFT_W = CRAFT_COLS * CRAFT_COL_W + 8, CRAFT_HEADER_H = 28, CRAFT_ROW_H = 34;
+    private static final int CHEST_X = 14, CHEST_Y = 92, CHEST_HEADER_H = 24, CHEST_W = 464, CHEST_H = 78;
 
     private final AssetManager assets;
     private final int width, height;
@@ -53,9 +57,10 @@ public final class WorldRenderer {
         this.height = height;
     }
 
-    /** Vẽ toàn bộ khung hình theo thứ tự lớp từ nền tới HUD và bảng chế tạo mà không cấp phát rác. */
+    /** Vẽ toàn bộ khung hình theo thứ tự lớp từ nền, địa hình, ánh sáng ô tới HUD, Crafting và Rương (Zero-GC). */
     public void render(Graphics2D g, World world, Player player, Camera camera,
-            int targetX, int targetY, boolean showTarget, boolean craftOpen, int mouseX, int mouseY) {
+            int targetX, int targetY, boolean showTarget, boolean craftOpen, int activeChestIndex,
+            int mouseX, int mouseY) {
         g.setRenderingHint(RenderingHints.KEY_INTERPOLATION, RenderingHints.VALUE_INTERPOLATION_NEAREST_NEIGHBOR);
         int camX = (int) camera.x();
         int camY = (int) camera.y();
@@ -67,32 +72,68 @@ public final class WorldRenderer {
         if (showTarget && world.contains(targetX, targetY)) {
             g.drawImage(assets.target(), targetX * World.TILE_SIZE - camX, targetY * World.TILE_SIZE - camY, null);
         }
-        int shadeStep = world.time().worldShadeStep();
-        if (shadeStep > 0) {
-            g.setColor(assets.shadeColor(shadeStep));
-            g.fillRect(0, 0, width, height);
-        }
+        drawLighting(g, world, camX, camY);
         drawHud(g, world, player);
         if (craftOpen) {
             drawCraftingPanel(g, world, player, mouseX, mouseY);
+        } else if (activeChestIndex >= 0 && activeChestIndex < World.CHEST_POOL_SIZE
+            && world.chestAt(activeChestIndex).isActive()) {
+            drawChestPanel(g, world.chestAt(activeChestIndex), mouseX, mouseY);
         }
     }
 
-    /** Kiểm tra tọa độ chuột có nằm trong vùng bảng chế tạo đang mở hay không. */
+    /** Kiểm tra tọa độ chuột có nằm trong vùng bảng chế tạo 2 cột hay không. */
     public static boolean isInCraftPanel(int mouseX, int mouseY) {
-        int panelH = CRAFT_HEADER_H + Recipe.count() * CRAFT_ROW_H + 6;
+        int rows = (Recipe.count() + CRAFT_COLS - 1) / CRAFT_COLS;
+        int panelH = CRAFT_HEADER_H + rows * CRAFT_ROW_H + 6;
         return mouseX >= CRAFT_X && mouseX < CRAFT_X + CRAFT_W
             && mouseY >= CRAFT_Y && mouseY < CRAFT_Y + panelH;
     }
 
-    /** Trả chỉ số công thức dưới con trỏ chuột trên bảng chế tạo, hoặc -1 nếu không trỏ vào dòng nào. */
+    /** Trả chỉ số công thức dưới con trỏ chuột trên bảng chế tạo 2 cột, hoặc -1 nếu không trúng. */
     public static int craftRecipeAt(int mouseX, int mouseY) {
+        int listLeft = CRAFT_X + 4;
         int listTop = CRAFT_Y + CRAFT_HEADER_H;
-        if (mouseX < CRAFT_X + 4 || mouseX >= CRAFT_X + CRAFT_W - 4 || mouseY < listTop) {
+        if (mouseX < listLeft || mouseX >= listLeft + CRAFT_COLS * CRAFT_COL_W || mouseY < listTop) {
             return -1;
         }
-        int index = (mouseY - listTop) / CRAFT_ROW_H;
+        int col = (mouseX - listLeft) / CRAFT_COL_W;
+        int row = (mouseY - listTop) / CRAFT_ROW_H;
+        int index = row * CRAFT_COLS + col;
         return index >= 0 && index < Recipe.count() ? index : -1;
+    }
+
+    /** Kiểm tra tọa độ chuột có nằm trong vùng bảng Rương 9 ô hay không. */
+    public static boolean isInChestPanel(int mouseX, int mouseY) {
+        return mouseX >= CHEST_X && mouseX < CHEST_X + CHEST_W
+            && mouseY >= CHEST_Y && mouseY < CHEST_Y + CHEST_H;
+    }
+
+    /** Trả chỉ số ô rương (0..8) dưới con trỏ chuột hoặc -1 nếu không trỏ vào ô nào. */
+    public static int chestSlotAt(int mouseX, int mouseY) {
+        int slotY = CHEST_Y + CHEST_HEADER_H + 4;
+        if (mouseY < slotY || mouseY >= slotY + 44) {
+            return -1;
+        }
+        int relX = mouseX - (CHEST_X + 10);
+        if (relX < 0 || relX % 50 >= 44) {
+            return -1;
+        }
+        int slot = relX / 50;
+        return slot >= 0 && slot < ChestStorage.SLOT_COUNT ? slot : -1;
+    }
+
+    /** Trả chỉ số ô hotbar (0..8) dưới con trỏ chuột hoặc -1 nếu không trỏ vào ô nào. */
+    public static int hotbarSlotAt(int mouseX, int mouseY) {
+        if (mouseY < 14 || mouseY >= 58) {
+            return -1;
+        }
+        int relX = mouseX - 14;
+        if (relX < 0 || relX % 50 >= 44) {
+            return -1;
+        }
+        int slot = relX / 50;
+        return slot >= 0 && slot < Player.HOTBAR_SIZE ? slot : -1;
     }
 
     /** Pha bầu trời ngày sang đêm theo skyNightStep rồi lặp ngang dải núi parallax. */
@@ -113,7 +154,7 @@ public final class WorldRenderer {
         }
     }
 
-    /** Duyệt ô giao vùng nhìn: vẽ khối đặc hoặc tường nền lộ sáng bên dưới. */
+    /** Duyệt ô giao vùng nhìn: vẽ tường nền cho ô không che kín và vẽ đa hình mọi khối khác AirBlock. */
     private void drawTiles(Graphics2D g, World world, int camX, int camY) {
         int size = World.TILE_SIZE;
         int endX = Math.min(World.WIDTH - 1, (camX + width - 1) / size);
@@ -124,14 +165,31 @@ public final class WorldRenderer {
                 int sy = y * size - camY;
                 byte blockId = world.getBlockId(x, y);
                 Block block = Block.getById(blockId);
-                if (!block.isSolid() || blockId == WorkbenchBlock.ID) {
+                if (!block.isFullOpaque()) {
                     Wall wall = Wall.getById(world.getWallId(x, y));
                     if (wall.isVisible()) {
                         wall.render(g, assets, sx, sy);
                     }
                 }
-                if (block.isSolid()) {
-                    block.render(g, assets, Block.mask(world, x, y), sx, sy);
+                if (blockId != AirBlock.ID) {
+                    block.render(g, assets, block.renderVariant(world, x, y), sx, sy);
+                }
+            }
+        }
+    }
+
+    /** Phủ bóng tối theo mức sáng LightMap (0..15) trên từng ô giao camera (Zero-GC). */
+    private void drawLighting(Graphics2D g, World world, int camX, int camY) {
+        int size = World.TILE_SIZE;
+        int endX = Math.min(World.WIDTH - 1, (camX + width - 1) / size);
+        int endY = Math.min(World.HEIGHT - 1, (camY + height - 1) / size);
+        for (int y = camY / size; y <= endY; y++) {
+            int sy = y * size - camY;
+            for (int x = camX / size; x <= endX; x++) {
+                int level = world.lightLevel(x, y);
+                if (level < LightMap.MAX_LIGHT) {
+                    g.setColor(assets.lightShade(level));
+                    g.fillRect(x * size - camX, sy, size, size);
                 }
             }
         }
@@ -245,10 +303,11 @@ public final class WorldRenderer {
         g.drawString(CRAFT_HINT, 240, 78);
     }
 
-    /** Vẽ bảng công thức chế tạo bên dưới thanh máu: sản phẩm, nguyên liệu và biểu tượng trạm nếu có (Zero-GC). */
+    /** Vẽ bảng công thức chế tạo 2 cột bên dưới thanh máu (Zero-GC). */
     private void drawCraftingPanel(Graphics2D g, World world, Player player, int mouseX, int mouseY) {
         int total = Recipe.count();
-        int panelH = CRAFT_HEADER_H + total * CRAFT_ROW_H + 6;
+        int rows = (total + CRAFT_COLS - 1) / CRAFT_COLS;
+        int panelH = CRAFT_HEADER_H + rows * CRAFT_ROW_H + 6;
         g.setColor(HUD);
         g.fillRect(CRAFT_X, CRAFT_Y, CRAFT_W, panelH);
         g.setColor(BORDER);
@@ -263,28 +322,31 @@ public final class WorldRenderer {
         for (int i = 0; i < total; i++) {
             Recipe recipe = Recipe.get(i);
             boolean craftable = recipe.canCraft(world, player);
-            int rowY = CRAFT_Y + CRAFT_HEADER_H + i * CRAFT_ROW_H;
+            int col = i % CRAFT_COLS;
+            int row = i / CRAFT_COLS;
+            int cellX = CRAFT_X + 4 + col * CRAFT_COL_W;
+            int rowY = CRAFT_Y + CRAFT_HEADER_H + row * CRAFT_ROW_H;
             g.setColor(!craftable ? CRAFT_DIM : i == hovered ? CRAFT_HOVER : CRAFT_ROW);
-            g.fillRect(CRAFT_X + 4, rowY, CRAFT_W - 8, CRAFT_ROW_H - 2);
+            g.fillRect(cellX, rowY, CRAFT_COL_W - 4, CRAFT_ROW_H - 2);
             g.setColor(craftable && i == hovered ? SELECTED : BORDER);
-            g.drawRect(CRAFT_X + 4, rowY, CRAFT_W - 9, CRAFT_ROW_H - 3);
+            g.drawRect(cellX, rowY, CRAFT_COL_W - 5, CRAFT_ROW_H - 3);
             if (!craftable) {
                 g.setComposite(assets.fadeComposite(6));
             }
             Item result = Item.getById(recipe.resultId());
             if (result != null) {
-                g.drawImage(result.icon(assets), CRAFT_X + 10, rowY + 4, AssetManager.ICON_SIZE, AssetManager.ICON_SIZE, null);
+                g.drawImage(result.icon(assets), cellX + 6, rowY + 4, AssetManager.ICON_SIZE, AssetManager.ICON_SIZE, null);
             }
             g.setFont(COUNT_FONT);
             g.setColor(TEXT);
             if (recipe.resultCount() > 1) {
-                g.drawString(assets.numberText(recipe.resultCount()), CRAFT_X + 26, rowY + 29);
+                g.drawString(assets.numberText(recipe.resultCount()), cellX + 22, rowY + 29);
             }
-            g.drawString(CRAFT_ARROW, CRAFT_X + 48, rowY + 21);
+            g.drawString(CRAFT_ARROW, cellX + 42, rowY + 21);
 
             int ingCount = recipe.ingredientCount();
             for (int k = 0; k < ingCount; k++) {
-                int ix = CRAFT_X + 72 + k * 66;
+                int ix = cellX + 64 + k * 64;
                 Item ing = Item.getById(recipe.ingredientId(k));
                 if (ing != null) {
                     g.drawImage(ing.icon(assets), ix, rowY + 6, 20, 20, null);
@@ -294,10 +356,44 @@ public final class WorldRenderer {
             byte stationId = recipe.requiredStationId();
             if (stationId != AirBlock.ID) {
                 Block station = Block.getById(stationId);
-                g.drawImage(station.icon(assets), CRAFT_X + CRAFT_W - 30, rowY + 6, 20, 20, null);
+                g.drawImage(station.icon(assets), cellX + CRAFT_COL_W - 30, rowY + 6, 20, 20, null);
             }
             if (!craftable) {
                 g.setComposite(original);
+            }
+        }
+    }
+
+    /** Vẽ bảng Rương 9 ô ngang bên dưới thanh máu để chuyển đồ 1 click (Zero-GC). */
+    private void drawChestPanel(Graphics2D g, ChestStorage chest, int mouseX, int mouseY) {
+        g.setColor(HUD);
+        g.fillRect(CHEST_X, CHEST_Y, CHEST_W, CHEST_H);
+        g.setColor(BORDER);
+        g.drawRect(CHEST_X, CHEST_Y, CHEST_W - 1, CHEST_H - 1);
+        g.setFont(HUD_FONT);
+        g.setColor(TEXT);
+        g.drawString(CHEST_TITLE, CHEST_X + 10, CHEST_Y + 17);
+
+        int hovered = chestSlotAt(mouseX, mouseY);
+        int slotY = CHEST_Y + CHEST_HEADER_H + 4;
+        for (int i = 0; i < ChestStorage.SLOT_COUNT; i++) {
+            int sx = CHEST_X + 10 + i * 50;
+            g.setColor(i == hovered ? CRAFT_HOVER : CRAFT_ROW);
+            g.fillRect(sx, slotY, 44, 44);
+            g.setColor(i == hovered ? SELECTED : BORDER);
+            g.drawRect(sx, slotY, 43, 43);
+            byte itemId = chest.itemId(i);
+            if (itemId != Lootable.ITEM_NONE) {
+                Item item = Item.getById(itemId);
+                if (item != null) {
+                    g.drawImage(item.icon(assets), sx + 10, slotY + 10, AssetManager.ICON_SIZE, AssetManager.ICON_SIZE, null);
+                }
+                int count = chest.count(i);
+                if (count > 1) {
+                    g.setFont(COUNT_FONT);
+                    g.setColor(TEXT);
+                    g.drawString(assets.numberText(count), sx + 20, slotY + 40);
+                }
             }
         }
     }

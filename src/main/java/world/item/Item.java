@@ -4,19 +4,19 @@ import client.AssetManager;
 import java.awt.image.BufferedImage;
 import world.Lootable;
 import world.block.*;
+import world.item.Axe.AxeItem;
 import world.item.Consumable.FoodItem;
 import world.item.Consumable.PotionItem;
 import world.item.Hammer.HammerItem;
 import world.item.NormalItem.GelItem;
 import world.item.Pickaxe.PickaxeItem;
-import world.item.Sword.IronSwordItem;
 import world.item.Sword.SwordItem;
 import world.wall.DirtWall;
 import world.wall.StoneWall;
 
 /** Đại diện Flyweight gốc cho vật phẩm, công cụ, vũ khí và vật liệu đặt lưới. */
 public abstract class Item implements Usable {
-    /** Bảng tra tĩnh khớp chính xác chỉ số Lootable.ITEM_NONE..ITEM_FOOD. */
+    /** Bảng tra tĩnh khớp chính xác chỉ số Lootable.ITEM_NONE..ITEM_GOLD_SWORD (0..28). */
     private static final Item[] REGISTRY = {
         null,
         new PickaxeItem(),
@@ -32,7 +32,21 @@ public abstract class Item implements Usable {
         new BlockItem(Lootable.ITEM_WORKBENCH, WorkbenchBlock.ID),
         new BlockItem(Lootable.ITEM_STONE_BRICK, StoneBrickBlock.ID),
         new PotionItem(),
-        new IronSwordItem()
+        new SwordItem(Lootable.ITEM_IRON_SWORD, 12, 28, 6.5f),
+        new AxeItem(),
+        new BlockItem(Lootable.ITEM_WOOD, WoodBlock.ID),
+        new BlockItem(Lootable.ITEM_COPPER_ORE, OreBlock.COPPER_ID),
+        new BlockItem(Lootable.ITEM_IRON_ORE, OreBlock.IRON_ID),
+        new BlockItem(Lootable.ITEM_GOLD_ORE, OreBlock.GOLD_ID),
+        new BlockItem(Lootable.ITEM_TORCH, TorchBlock.ID),
+        new BlockItem(Lootable.ITEM_PLATFORM, PlatformBlock.ID),
+        new BlockItem(Lootable.ITEM_DOOR, DoorClosedBlock.ID),
+        new BlockItem(Lootable.ITEM_CHEST, ChestBlock.ID),
+        new PickaxeItem(Lootable.ITEM_COPPER_PICKAXE, 9, 20),
+        new PickaxeItem(Lootable.ITEM_IRON_PICKAXE, 8, 30),
+        new PickaxeItem(Lootable.ITEM_GOLD_PICKAXE, 7, 40),
+        new SwordItem(Lootable.ITEM_COPPER_SWORD, 13, 20, 6.0f),
+        new SwordItem(Lootable.ITEM_GOLD_SWORD, 11, 38, 7.0f)
     };
 
     private final byte id;

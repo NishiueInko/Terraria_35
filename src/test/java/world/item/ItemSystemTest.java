@@ -37,15 +37,15 @@ public final class ItemSystemTest {
 
         // Đặt Block/Wall trừ đúng 1 đơn vị và xóa slot khi về 0; FoodItem hồi máu khi thiếu máu
         player.pickupItem(Lootable.ITEM_DIRT_WALL, 1, Player.MAX_STACK);
-        player.selectSlot(3);
+        player.selectSlot(4);
         assert Item.getById(player.selectedItemId()).use(world, player, cx, surface + 1, true);
-        assert player.hotbarItemId(3) == Lootable.ITEM_NONE && player.hotbarCount(3) == 0;
+        assert player.hotbarItemId(4) == Lootable.ITEM_NONE && player.hotbarCount(4) == 0;
 
         player.pickupItem(Lootable.ITEM_FOOD, 1, Player.MAX_STACK);
-        player.selectSlot(3);
+        player.selectSlot(4);
         assert !Item.getById(Lootable.ITEM_FOOD).use(world, player, 0, 0, false);
         player.takeDamage(25, 0f, 0f);
         assert Item.getById(Lootable.ITEM_FOOD).use(world, player, 0, 0, false);
-        assert player.hp() == 95 && player.hotbarCount(3) == 0;
+        assert player.hp() == 95 && player.hotbarCount(4) == 0;
     }
 }
