@@ -19,10 +19,11 @@ public final class SwordItem extends WeaponItem {
 
     /** Quét vùng chém theo hướng nhìn hiện tại và đẩy lùi sinh vật trúng đòn. */
     @Override
-    protected void attack(World world, Player player) {
+    protected boolean attack(World world, Player player) {
         boolean right = player.facingRight();
         float boxX = right ? player.centerX() - 4f : player.centerX() - 40f;
         float boxY = player.centerY() - 24f;
         world.attackMobs(boxX, boxY, 44f, 48f, damage(), right ? knockback() : -knockback(), -3.5f);
+        return true;
     }
 }

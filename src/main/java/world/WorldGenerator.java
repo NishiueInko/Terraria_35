@@ -38,6 +38,8 @@ final class WorldGenerator {
         scatterOre(tiles, surface, OreBlock.IRON_ID, 24, 100, 3, 5);
         scatterOre(tiles, surface, OreBlock.GOLD_ID, 50, 65, 2, 5);
         growTrees(tiles, surface);
+        scatterOre(tiles, surface, OreBlock.AMETHYST_ID, 14, 70, 2, 4);
+        scatterOre(tiles, surface, OreBlock.RUBY_ID, 40, 55, 2, 4);
     }
 
     /** Đục túi hang ngầm bằng 3 bước cellular automata và 3 cửa hang thông mặt đất. */
@@ -97,7 +99,7 @@ final class WorldGenerator {
         }
     }
 
-    /** Rải các cụm quặng theo tầng độ sâu bằng bước đi ngẫu nhiên trên khối đất/đá chưa bị khoét. */
+    /** Rải cụm quặng theo độ sâu từng cột, riêng Ruby chỉ thay khối đá. */
     private void scatterOre(byte[] tiles, int[] surface, byte oreId, int minDepth, int veins, int minSize, int maxSize) {
         int w = World.WIDTH, h = World.HEIGHT;
         for (int v = 0; v < veins; v++) {
@@ -111,7 +113,7 @@ final class WorldGenerator {
             for (int s = 0; s < size; s++) {
                 if (x >= 2 && x < w - 2 && y >= surface[x] + minDepth && y < h - 4) {
                     byte cur = tiles[y * w + x];
-                    if (cur == StoneBlock.ID || cur == DirtBlock.ID) {
+                    if (cur == StoneBlock.ID || (cur == DirtBlock.ID && oreId != OreBlock.RUBY_ID)) {
                         tiles[y * w + x] = oreId;
                     }
                 }

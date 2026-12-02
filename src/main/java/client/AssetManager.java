@@ -71,6 +71,9 @@ public final class AssetManager {
         loadTiles(OreBlock.COPPER_ID, "Tiles_7.png");
         loadTiles(OreBlock.IRON_ID, "Tiles_6.png");
         loadTiles(OreBlock.GOLD_ID, "Tiles_8.png");
+        loadTiles(OreBlock.AMETHYST_ID, "Tiles_67.png");
+        loadTiles(OreBlock.RUBY_ID, "Tiles_64.png");
+        loadTiles(OreBlock.DEMONITE_ID, "Tiles_22.png");
         loadTiles(WoodBlock.ID, "Tiles_30.png");
         fillTileAll(TreeTrunkBlock.ID, scaleImage(loadImage("Tiles_5.png").getSubimage(0, 0, 20, 20), World.TILE_SIZE, World.TILE_SIZE, false));
         treeTop = scaleImage(loadImage("Tree_Tops_0.png").getSubimage(0, 0, 80, 80), 96, 96, false);

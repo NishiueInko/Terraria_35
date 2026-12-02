@@ -6,6 +6,7 @@ import world.block.OreBlock;
 import world.block.ToolType;
 import world.block.TreeTrunkBlock;
 import world.wall.AirWall;
+import world.wall.StoneWall;
 
 /** Kiểm thử sinh hang động ngầm, quặng phân tầng, cây gỗ và cơ chế chặt cây dây chuyền. */
 public final class WorldGenerationTest {
@@ -31,8 +32,8 @@ public final class WorldGenerationTest {
             }
         }
 
-        // 2. Đếm quặng phân tầng Đồng/Sắt/Vàng đúng độ sâu tối thiểu.
-        int copper = 0, iron = 0, gold = 0;
+        // 2. Đếm quặng và đá quý đúng độ sâu tối thiểu theo từng cột.
+        int copper = 0, iron = 0, gold = 0, amethyst = 0, ruby = 0;
         int ironX = -1, ironY = -1, goldX = -1, goldY = -1;
         for (int x = 0; x < World.WIDTH; x++) {
             int s = world.surfaceY(x);
@@ -49,15 +50,27 @@ public final class WorldGenerationTest {
                     assert y >= s + 50 : "Quặng Vàng quá nông";
                     gold++;
                     if (goldX < 0) { goldX = x; goldY = y; }
+                } else if (id == OreBlock.AMETHYST_ID) {
+                    assert y >= s + 14 : "Thạch anh tím quá nông";
+                    amethyst++;
+                } else if (id == OreBlock.RUBY_ID) {
+                    assert y >= s + 40 : "Hồng ngọc quá nông";
+                    assert world.getWallId(x, y) == StoneWall.ID : "Hồng ngọc chỉ sinh trên đá";
+                    ruby++;
                 }
+                assert id != OreBlock.DEMONITE_ID : "Demonite không được sinh tự nhiên";
             }
         }
         assert copper > 0 && iron > 0 && gold > 0 : "Thiếu quặng: " + copper + "/" + iron + "/" + gold;
+        assert amethyst > 0 && ruby > 0 : "Thiếu đá quý: " + amethyst + "/" + ruby;
 
         // 3. Kiểm tra requiredPower từng tầng quặng.
         assert Block.getById(OreBlock.COPPER_ID).requiredPower() == 10;
         assert Block.getById(OreBlock.IRON_ID).requiredPower() == 20;
         assert Block.getById(OreBlock.GOLD_ID).requiredPower() == 30;
+        assert Block.getById(OreBlock.AMETHYST_ID).requiredPower() == 10;
+        assert Block.getById(OreBlock.RUBY_ID).requiredPower() == 20;
+        assert Block.getById(OreBlock.DEMONITE_ID).requiredPower() == 30;
         assert !world.mineBlock(ironX, ironY, 10, ToolType.PICKAXE) : "Cuốc 10 không đào được Sắt";
         assert world.mineBlock(ironX, ironY, 20, ToolType.PICKAXE) : "Cuốc 20 phải đào được Sắt";
         assert !world.mineBlock(goldX, goldY, 20, ToolType.PICKAXE) : "Cuốc 20 không đào được Vàng";

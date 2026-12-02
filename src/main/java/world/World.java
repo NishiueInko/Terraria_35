@@ -15,6 +15,7 @@ import world.entity.BunnyMob;
 import world.entity.DroppedItem;
 import world.entity.Mob;
 import world.entity.Player;
+import world.entity.ProjectilePool;
 import world.entity.SlimeMob;
 import world.entity.ZombieMob;
 import world.entity.WolfMob;
@@ -42,6 +43,7 @@ public final class World {
     private final LightMap lightMap = new LightMap();
     private final DroppedItem[] drops = new DroppedItem[DROP_POOL_SIZE];
     private final Mob[] mobPool = new Mob[MOB_POOL_SIZE];
+    private final ProjectilePool projectiles = new ProjectilePool();
     private final ChestStorage[] chests = new ChestStorage[CHEST_POOL_SIZE];
     private int activeChestIndex = -1;
     private long rngSeed = 0x9e3779b97f4a7c15L;
@@ -497,6 +499,7 @@ public final class World {
     /** Cập nhật thời gian, sinh/thu hồi Mob, va chạm chiến đấu và vật phẩm rơi mỗi tick. */
     public void updateWorld(Player player) {
         time.tick();
+        projectiles.updateAll(this, player);
         int activeMobs = 0;
         for (int i = 0; i < MOB_POOL_SIZE; i++) {
             Mob mob = mobPool[i];
@@ -627,6 +630,9 @@ public final class World {
 
     /** Trả phần tử sinh vật tại chỉ số index. */
     public Mob mobAt(int index) { return mobPool[index]; }
+
+    /** Trả pool đạn của thế giới để bắn và vẽ. */
+    public ProjectilePool projectiles() { return projectiles; }
 
     /** Trả chiều rộng pixel cho camera. */
     public int pixelWidth() { return PIXEL_WIDTH; }

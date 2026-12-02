@@ -4,10 +4,12 @@ import client.AssetManager;
 import java.awt.Graphics2D;
 import java.awt.image.BufferedImage;
 
-/** Flyweight khối quặng cấu hình theo bậc Đồng, Sắt, Vàng. */
+/** Flyweight khối quặng và đá quý với yêu cầu sức mạnh cuốc riêng. */
 public final class OreBlock extends Block {
     /** Mã khối của ba tầng quặng trong bảng đăng ký. */
     public static final byte COPPER_ID = 6, IRON_ID = 7, GOLD_ID = 8;
+    /** Mã khối đá quý và quặng Demonite. */
+    public static final byte AMETHYST_ID = 16, RUBY_ID = 17, DEMONITE_ID = 18;
 
     private final byte id, lootItemId;
     private final int requiredPower;

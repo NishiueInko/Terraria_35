@@ -4,14 +4,18 @@ import client.AssetManager;
 import java.awt.image.BufferedImage;
 import world.Lootable;
 import world.block.*;
+import world.entity.Projectile;
 import world.item.Armor.ArmorItem;
 import world.item.Armor.ArmorSlot;
 import world.item.Axe.AxeItem;
+import world.item.Bow.BowItem;
 import world.item.Consumable.FoodItem;
 import world.item.Consumable.PotionItem;
 import world.item.Hammer.HammerItem;
 import world.item.NormalItem.GelItem;
+import world.item.NormalItem.MaterialItem;
 import world.item.Pickaxe.PickaxeItem;
+import world.item.Staff.StaffItem;
 import world.item.Sword.SwordItem;
 import world.wall.DirtWall;
 import world.wall.StoneWall;
@@ -49,8 +53,20 @@ public abstract class Item implements Usable {
         new PickaxeItem(Lootable.ITEM_GOLD_PICKAXE, 7, 40),
         new SwordItem(Lootable.ITEM_COPPER_SWORD, 13, 20, 6.0f),
         new SwordItem(Lootable.ITEM_GOLD_SWORD, 11, 38, 7.0f),
-        null, null, null, null, null, null, null, // 29..35
-        null, null, null, null, null, null, null, // 36..42
+        new MaterialItem(Lootable.ITEM_AMETHYST),
+        new MaterialItem(Lootable.ITEM_RUBY),
+        new MaterialItem(Lootable.ITEM_LENS),
+        new BlockItem(Lootable.ITEM_DEMONITE_ORE, OreBlock.DEMONITE_ID),
+        new MaterialItem(Lootable.ITEM_WOODEN_ARROW),
+        null, // Ô dành cho vật phẩm triệu hồi Boss.
+        new BowItem(Lootable.ITEM_WOODEN_BOW, 22, 10, 3f, 11f),
+        new BowItem(Lootable.ITEM_COPPER_BOW, 20, 14, 3.5f, 12f),
+        new BowItem(Lootable.ITEM_IRON_BOW, 18, 19, 4f, 13f),
+        new BowItem(Lootable.ITEM_GOLD_BOW, 16, 25, 4.5f, 14f),
+        new BowItem(Lootable.ITEM_DEMON_BOW, 14, 34, 5f, 15.5f),
+        new StaffItem(Lootable.ITEM_AMETHYST_STAFF, 18, 18, 3.5f, 10.5f, 5, Projectile.TYPE_AMETHYST_BOLT, 1),
+        new StaffItem(Lootable.ITEM_RUBY_STAFF, 15, 28, 4.5f, 12.5f, 7, Projectile.TYPE_RUBY_BOLT, 2),
+        new SwordItem(Lootable.ITEM_LIGHTS_BANE, 10, 48, 7.5f),
         new ArmorItem(Lootable.ITEM_COPPER_HELMET, ArmorSlot.HELMET, 1),
         new ArmorItem(Lootable.ITEM_COPPER_CHESTPLATE, ArmorSlot.CHESTPLATE, 2),
         new ArmorItem(Lootable.ITEM_COPPER_LEGGINGS, ArmorSlot.LEGGINGS, 1),
