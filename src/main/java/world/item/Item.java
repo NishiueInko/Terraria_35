@@ -3,9 +3,14 @@ package world.item;
 import client.AssetManager;
 import java.awt.image.BufferedImage;
 import world.Lootable;
-import world.block.DirtBlock;
-import world.block.GrassBlock;
-import world.block.StoneBlock;
+import world.block.*;
+import world.item.Consumable.FoodItem;
+import world.item.Consumable.PotionItem;
+import world.item.Hammer.HammerItem;
+import world.item.NormalItem.GelItem;
+import world.item.Pickaxe.PickaxeItem;
+import world.item.Sword.IronSwordItem;
+import world.item.Sword.SwordItem;
 import world.wall.DirtWall;
 import world.wall.StoneWall;
 
@@ -23,7 +28,11 @@ public abstract class Item implements Usable {
         new WallItem(Lootable.ITEM_DIRT_WALL, DirtWall.ID),
         new WallItem(Lootable.ITEM_STONE_WALL, StoneWall.ID),
         new FoodItem(),
-        new GelItem()
+        new GelItem(),
+        new BlockItem(Lootable.ITEM_WORKBENCH, WorkbenchBlock.ID),
+        new BlockItem(Lootable.ITEM_STONE_BRICK, StoneBrickBlock.ID),
+        new PotionItem(),
+        new IronSwordItem()
     };
 
     private final byte id;

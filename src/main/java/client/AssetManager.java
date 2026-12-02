@@ -14,6 +14,8 @@ import world.World;
 import world.block.DirtBlock;
 import world.block.GrassBlock;
 import world.block.StoneBlock;
+import world.block.StoneBrickBlock;
+import world.block.WorkbenchBlock;
 import world.time.TimePhase;
 import world.time.WorldTime;
 import world.wall.DirtWall;
@@ -37,13 +39,13 @@ public final class AssetManager {
     /** Độ đục tối đa của lớp phủ bóng tối ban đêm. */
     private static final int MAX_SHADE_ALPHA = 150;
 
-    private final BufferedImage[][] tiles = new BufferedImage[4][TILE_COORDS.length];
+    private final BufferedImage[][] tiles = new BufferedImage[6][TILE_COORDS.length];
     private final BufferedImage[] walls = new BufferedImage[3];
-    private final BufferedImage[] itemIcons = new BufferedImage[11];
+    private final BufferedImage[] itemIcons = new BufferedImage[15];
     private final BufferedImage[][] mobSprites = new BufferedImage[4][2];
     private final BufferedImage[] player = new BufferedImage[20];
     private final BufferedImage[] swing = new BufferedImage[4];
-    private final BufferedImage sky, daySky, mountains, target;
+    private final BufferedImage sky, daySky, mountains, target, craftIcon;
     private final AlphaComposite[] fadeComposites = new AlphaComposite[WorldTime.MAX_SKY_STEP + 1];
     private final Color[] shadeColors = new Color[WorldTime.MAX_SHADE_STEP + 1];
     private final String[] numberTexts = new String[1000];
@@ -53,11 +55,14 @@ public final class AssetManager {
         loadTiles(GrassBlock.ID, "Tiles_2.png");
         loadTiles(DirtBlock.ID, "Tiles_0.png");
         loadTiles(StoneBlock.ID, "Tiles_1.png");
+        loadSingleTile(WorkbenchBlock.ID, "Item_36.png");
+        loadTiles(StoneBrickBlock.ID, "Tiles_38.png");
         walls[DirtWall.ID] = loadWall("Wall_2.png");
         walls[StoneWall.ID] = loadWall("Wall_1.png");
         loadItemIcons();
         loadMobSprites();
         loadPlayerSprites();
+        craftIcon = fitIcon(loadImage("UI/Craft_Toggle_0.png"));
         BufferedImage skyGrad = loadImage("Background_0.png");
         BufferedImage sun = loadImage("Sun.png");
         daySky = buildDaySky(skyGrad, sun);
@@ -104,6 +109,24 @@ public final class AssetManager {
         }
     }
 
+    /** Nạp ảnh đơn cho khối chức năng (như Bàn chế tạo), căn sát đáy ô 32x32 và dùng chung cho 16 mask. */
+    private void loadSingleTile(byte id, String fileName) {
+        BufferedImage src = loadImage(fileName);
+        BufferedImage tile = new BufferedImage(World.TILE_SIZE, World.TILE_SIZE, BufferedImage.TYPE_INT_ARGB);
+        Graphics2D g = tile.createGraphics();
+        try {
+            g.setRenderingHint(RenderingHints.KEY_INTERPOLATION, RenderingHints.VALUE_INTERPOLATION_NEAREST_NEIGHBOR);
+            int dstW = World.TILE_SIZE;
+            int dstH = Math.max(1, Math.min(World.TILE_SIZE, src.getHeight() * dstW / src.getWidth()));
+            g.drawImage(src, 0, World.TILE_SIZE - dstH, dstW, dstH, null);
+        } finally {
+            g.dispose();
+        }
+        for (int mask = 0; mask < TILE_COORDS.length; mask++) {
+            tiles[id][mask] = tile;
+        }
+    }
+
     /** Cắt lõi 16x16 không viền đen ở ô (1, 1) của sprite sheet tường Terraria và phóng lên 32x32. */
     private BufferedImage loadWall(String fileName) {
         BufferedImage sheet = loadImage(fileName);
@@ -111,7 +134,7 @@ public final class AssetManager {
         return scaleImage(core, World.TILE_SIZE, World.TILE_SIZE, false);
     }
 
-    /** Nạp sẵn 10 biểu tượng 24x24 cho công cụ, vũ khí, khối, tường, thức ăn và gel. */
+    /** Nạp sẵn 14 biểu tượng 24x24 cho công cụ, vũ khí, khối, tường, thức ăn, gel và vật phẩm chế tạo. */
     private void loadItemIcons() {
         itemIcons[Lootable.ITEM_PICKAXE] = fitIcon(loadImage("Item_3509.png"));
         itemIcons[Lootable.ITEM_HAMMER] = fitIcon(loadImage("Item_3505.png"));
@@ -126,6 +149,10 @@ public final class AssetManager {
         itemIcons[Lootable.ITEM_FOOD] = fitIcon(foodSheet.getSubimage(0, 0, foodSheet.getWidth(), foodSheet.getHeight() / 3));
         // Item_23.png là Gel xám trung tính trong Terraria, phủ màu xanh ngọc đồng bộ với Blue Slime.
         itemIcons[Lootable.ITEM_GEL] = fitIcon(tintImage(loadImage("Item_23.png"), 0.30f, 0.78f, 0.96f, 0.90f));
+        itemIcons[Lootable.ITEM_WORKBENCH] = fitIcon(loadImage("Item_36.png"));
+        itemIcons[Lootable.ITEM_STONE_BRICK] = fitIcon(loadImage("Item_130.png"));
+        itemIcons[Lootable.ITEM_POTION] = fitIcon(loadImage("Item_28.png"));
+        itemIcons[Lootable.ITEM_IRON_SWORD] = fitIcon(loadImage("Item_4.png"));
     }
 
     /** Nạp và cắt 2 khung hoạt ảnh cho Bunny, Slime, Zombie và Wolf (lật ngang quay sang phải). */
@@ -300,8 +327,11 @@ public final class AssetManager {
     /** Lấy họa tiết tường nền theo mã tường (1..2). */
     public BufferedImage wall(byte id) { return walls[id]; }
 
-    /** Lấy biểu tượng 24x24 của vật phẩm theo mã (1..10). */
+    /** Lấy biểu tượng 24x24 của vật phẩm theo mã (1..14). */
     public BufferedImage itemIcon(byte itemId) { return itemIcons[itemId]; }
+
+    /** Lấy biểu tượng tiêu đề bảng chế tạo 24x24. */
+    public BufferedImage craftIcon() { return craftIcon; }
 
     /** Lấy sprite sinh vật theo mã loài (0..3) và khung hoạt ảnh (0..1). */
     public BufferedImage mobSprite(byte mobId, int frame) { return mobSprites[mobId][frame & 1]; }

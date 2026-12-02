@@ -1,7 +1,8 @@
-package world.item;
+package world.item.Consumable;
 
 import world.World;
 import world.entity.Player;
+import world.item.Item;
 
 /** Lớp cha cho vật phẩm tiêu hao trực tiếp lên người chơi, tự trừ 1 đơn vị khi có tác dụng. */
 public abstract class ConsumableItem extends Item {

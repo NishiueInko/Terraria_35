@@ -15,20 +15,23 @@ public final class InputHandler extends MouseAdapter implements KeyListener, Foc
 
     private final boolean[] keys = new boolean[KEY_COUNT];
     private int mouseX = -1, mouseY = -1, selectedSlot;
-    private boolean left, leftPressed;
+    private boolean left, leftPressed, leftClicked, craftOpen;
 
     /** Tạo vùng lưu trạng thái độc lập cho mỗi cửa sổ. */
     public InputHandler() {}
 
-    /** Ghi trạng thái phím và chọn ô hotbar 0..8 qua phím số 1..9. */
+    /** Ghi trạng thái phím, chọn ô hotbar 0..8 qua phím 1..9 và bật/tắt bảng chế tạo bằng phím C. */
     @Override
     public synchronized void keyPressed(KeyEvent event) {
         int code = event.getKeyCode();
+        boolean wasDown = code >= 0 && code < keys.length && keys[code];
         if (code >= 0 && code < keys.length) {
             keys[code] = true;
         }
         if (code >= KeyEvent.VK_1 && code <= KeyEvent.VK_9) {
             selectedSlot = code - KeyEvent.VK_1;
+        } else if (code == KeyEvent.VK_C && !wasDown) {
+            craftOpen = !craftOpen;
         }
     }
 
@@ -45,13 +48,14 @@ public final class InputHandler extends MouseAdapter implements KeyListener, Foc
     @Override
     public void keyTyped(KeyEvent event) {}
 
-    /** Cập nhật cờ giữ và xung nhấn chuột trái để không bỏ sót lượt bấm nhanh. */
+    /** Cập nhật cờ giữ, xung dùng đồ và xung click một lần cho chuột trái. */
     @Override
     public synchronized void mousePressed(MouseEvent event) {
         mouseMoved(event);
         if (event.getButton() == MouseEvent.BUTTON1) {
             left = true;
             leftPressed = true;
+            leftClicked = true;
         }
     }
 
@@ -85,6 +89,7 @@ public final class InputHandler extends MouseAdapter implements KeyListener, Foc
         mouseX = -1;
         mouseY = -1;
         leftPressed = false;
+        leftClicked = false;
     }
 
     /** Trả hoành độ chuột trong vùng vẽ. */
@@ -100,6 +105,16 @@ public final class InputHandler extends MouseAdapter implements KeyListener, Foc
         return active;
     }
 
+    /** Tiêu thụ một cú nhấn chuột trái riêng lẻ cho thao tác click nút/công thức trên UI. */
+    public synchronized boolean consumeLeftClick() {
+        boolean clicked = leftClicked;
+        leftClicked = false;
+        return clicked;
+    }
+
+    /** Cho biết bảng chế tạo có đang mở hay không (bật/tắt bằng phím C). */
+    public synchronized boolean isCraftOpen() { return craftOpen; }
+
     /** Đọc cờ giữ của phím điều khiển. */
     public synchronized boolean down(int key) { return keys[key]; }
 
@@ -111,6 +126,7 @@ public final class InputHandler extends MouseAdapter implements KeyListener, Foc
         Arrays.fill(keys, false);
         left = false;
         leftPressed = false;
+        leftClicked = false;
         mouseX = -1;
         mouseY = -1;
     }

@@ -10,12 +10,18 @@ import world.World;
 public abstract class Block implements Lootable {
     /** Thứ tự phần tử trùng với mã byte trong bản đồ. */
     private static final Block[] REGISTRY = {
-        new AirBlock(), new GrassBlock(), new DirtBlock(), new StoneBlock()
+        new AirBlock(), new GrassBlock(), new DirtBlock(), new StoneBlock(),
+        new WorkbenchBlock(), new StoneBrickBlock()
     };
 
     /** Tra đối tượng dùng chung cho mã do bản đồ quản lý. */
     public static Block getById(byte id) {
         return REGISTRY[id];
+    }
+
+    /** Trả tổng số loại khối đã đăng ký trong bảng tra. */
+    public static int count() {
+        return REGISTRY.length;
     }
 
     /** Cho biết ô có cản va chạm hay không. */

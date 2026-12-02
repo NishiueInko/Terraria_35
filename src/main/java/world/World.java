@@ -107,7 +107,7 @@ public final class World {
 
     /** Đặt khối rắn khi có điểm tựa (4 khối kề hoặc tường nền) và không đè Player/Mob sống. */
     public boolean placeBlock(int x, int y, byte blockId, Player player) {
-        if (!contains(x, y) || blockId < GrassBlock.ID || blockId > StoneBlock.ID
+        if (!contains(x, y) || blockId <= AirBlock.ID || blockId >= Block.count()
             || !Block.getById(blockId).isSolid() || isSolid(x, y) || !hasBlockSupport(x, y)
             || player.overlapsTile(x, y)) {
             return false;
@@ -271,6 +271,22 @@ public final class World {
                 return;
             }
         }
+    }
+
+    /** Kiểm tra có khối trạm blockId nằm trong bán kính radius ô quanh tâm người chơi hay không. */
+    public boolean hasNearbyBlock(Player player, byte blockId, int radius) {
+        int cx = (int) (player.centerX() / TILE_SIZE);
+        int cy = (int) (player.centerY() / TILE_SIZE);
+        int minX = Math.max(0, cx - radius), maxX = Math.min(WIDTH - 1, cx + radius);
+        int minY = Math.max(0, cy - radius), maxY = Math.min(HEIGHT - 1, cy + radius);
+        for (int y = minY; y <= maxY; y++) {
+            for (int x = minX; x <= maxX; x++) {
+                if (tiles[y * WIDTH + x] == blockId) {
+                    return true;
+                }
+            }
+        }
+        return false;
     }
 
     /** Bộ sinh số giả ngẫu nhiên xorshift64 Zero-GC trả giá trị nguyên trong 0..bound-1. */

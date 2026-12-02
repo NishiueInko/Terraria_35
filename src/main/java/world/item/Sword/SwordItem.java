@@ -1,13 +1,14 @@
-package world.item;
+package world.item.Sword;
 
 import world.Lootable;
 import world.World;
 import world.entity.Player;
+import world.item.WeaponItem;
 
 /** Kiếm ngắn quét hộp sát thương 44x48 trước mặt người chơi (15 sát thương, nhịp 14 tick). */
 public final class SwordItem extends WeaponItem {
     /** Khởi tạo kiếm khởi đầu. */
-    SwordItem() {
+    public SwordItem() {
         super(Lootable.ITEM_SWORD, 14, 15, 5.5f);
     }
 

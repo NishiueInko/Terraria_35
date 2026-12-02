@@ -8,14 +8,17 @@ import java.awt.RenderingHints;
 import java.awt.image.BufferedImage;
 import world.Lootable;
 import world.World;
+import world.block.AirBlock;
 import world.block.Block;
+import world.block.WorkbenchBlock;
+import world.crafting.Recipe;
 import world.entity.DroppedItem;
 import world.entity.Mob;
 import world.entity.Player;
 import world.item.Item;
 import world.wall.Wall;
 
-/** Vẽ bầu trời ngày/đêm, núi, tường nền, địa hình, vật phẩm rơi, Mob, người chơi và HUD 9 ô. */
+/** Vẽ bầu trời ngày/đêm, núi, tường nền, địa hình, vật phẩm rơi, Mob, người chơi, HUD 9 ô và bảng chế tạo. */
 public final class WorldRenderer {
     /** Núi chạy chậm hơn địa hình khi camera đổi vị trí. */
     private static final float PARALLAX = 0.2f;
@@ -26,11 +29,19 @@ public final class WorldRenderer {
     private static final Color TEXT = new Color(0xe5efe5);
     private static final Color HP_BG = new Color(0x2a1820);
     private static final Color HP_FILL = new Color(0xd64550);
+    private static final Color CRAFT_ROW = new Color(0x203548);
+    private static final Color CRAFT_HOVER = new Color(0x2d4b63);
+    private static final Color CRAFT_DIM = new Color(0x13202c);
     private static final Font HUD_FONT = new Font(Font.MONOSPACED, Font.BOLD, 12);
     private static final Font COUNT_FONT = new Font(Font.MONOSPACED, Font.BOLD, 11);
-    /** Nhãn cố định cho 9 ô hotbar và nhãn thanh máu. */
+    /** Nhãn cố định cho 9 ô hotbar, thanh máu và bảng chế tạo (Zero-GC). */
     private static final String[] LABELS = {"1", "2", "3", "4", "5", "6", "7", "8", "9"};
     private static final String HP_LABEL = "HP";
+    private static final String CRAFT_HINT = "[C] Chế tạo";
+    private static final String CRAFT_TITLE = "Chế tạo [C]";
+    private static final String CRAFT_ARROW = "<-";
+    /** Kích thước cố định của bảng chế tạo bên dưới thanh máu. */
+    private static final int CRAFT_X = 14, CRAFT_Y = 92, CRAFT_W = 276, CRAFT_HEADER_H = 28, CRAFT_ROW_H = 34;
 
     private final AssetManager assets;
     private final int width, height;
@@ -42,9 +53,9 @@ public final class WorldRenderer {
         this.height = height;
     }
 
-    /** Vẽ toàn bộ khung hình theo thứ tự lớp từ nền tới HUD mà không cấp phát rác. */
+    /** Vẽ toàn bộ khung hình theo thứ tự lớp từ nền tới HUD và bảng chế tạo mà không cấp phát rác. */
     public void render(Graphics2D g, World world, Player player, Camera camera,
-            int targetX, int targetY, boolean showTarget) {
+            int targetX, int targetY, boolean showTarget, boolean craftOpen, int mouseX, int mouseY) {
         g.setRenderingHint(RenderingHints.KEY_INTERPOLATION, RenderingHints.VALUE_INTERPOLATION_NEAREST_NEIGHBOR);
         int camX = (int) camera.x();
         int camY = (int) camera.y();
@@ -62,6 +73,26 @@ public final class WorldRenderer {
             g.fillRect(0, 0, width, height);
         }
         drawHud(g, world, player);
+        if (craftOpen) {
+            drawCraftingPanel(g, world, player, mouseX, mouseY);
+        }
+    }
+
+    /** Kiểm tra tọa độ chuột có nằm trong vùng bảng chế tạo đang mở hay không. */
+    public static boolean isInCraftPanel(int mouseX, int mouseY) {
+        int panelH = CRAFT_HEADER_H + Recipe.count() * CRAFT_ROW_H + 6;
+        return mouseX >= CRAFT_X && mouseX < CRAFT_X + CRAFT_W
+            && mouseY >= CRAFT_Y && mouseY < CRAFT_Y + panelH;
+    }
+
+    /** Trả chỉ số công thức dưới con trỏ chuột trên bảng chế tạo, hoặc -1 nếu không trỏ vào dòng nào. */
+    public static int craftRecipeAt(int mouseX, int mouseY) {
+        int listTop = CRAFT_Y + CRAFT_HEADER_H;
+        if (mouseX < CRAFT_X + 4 || mouseX >= CRAFT_X + CRAFT_W - 4 || mouseY < listTop) {
+            return -1;
+        }
+        int index = (mouseY - listTop) / CRAFT_ROW_H;
+        return index >= 0 && index < Recipe.count() ? index : -1;
     }
 
     /** Pha bầu trời ngày sang đêm theo skyNightStep rồi lặp ngang dải núi parallax. */
@@ -91,14 +122,16 @@ public final class WorldRenderer {
             for (int x = camX / size; x <= endX; x++) {
                 int sx = x * size - camX;
                 int sy = y * size - camY;
-                Block block = Block.getById(world.getBlockId(x, y));
-                if (block.isSolid()) {
-                    block.render(g, assets, Block.mask(world, x, y), sx, sy);
-                } else {
+                byte blockId = world.getBlockId(x, y);
+                Block block = Block.getById(blockId);
+                if (!block.isSolid() || blockId == WorkbenchBlock.ID) {
                     Wall wall = Wall.getById(world.getWallId(x, y));
                     if (wall.isVisible()) {
                         wall.render(g, assets, sx, sy);
                     }
+                }
+                if (block.isSolid()) {
+                    block.render(g, assets, Block.mask(world, x, y), sx, sy);
                 }
             }
         }
@@ -209,5 +242,63 @@ public final class WorldRenderer {
         g.drawString(HP_LABEL, 20, 78);
         g.drawString(assets.numberText(player.hp()), 44, 78);
         g.drawString(world.time().phase().label(), 186, 78);
+        g.drawString(CRAFT_HINT, 240, 78);
+    }
+
+    /** Vẽ bảng công thức chế tạo bên dưới thanh máu: sản phẩm, nguyên liệu và biểu tượng trạm nếu có (Zero-GC). */
+    private void drawCraftingPanel(Graphics2D g, World world, Player player, int mouseX, int mouseY) {
+        int total = Recipe.count();
+        int panelH = CRAFT_HEADER_H + total * CRAFT_ROW_H + 6;
+        g.setColor(HUD);
+        g.fillRect(CRAFT_X, CRAFT_Y, CRAFT_W, panelH);
+        g.setColor(BORDER);
+        g.drawRect(CRAFT_X, CRAFT_Y, CRAFT_W - 1, panelH - 1);
+        g.drawImage(assets.craftIcon(), CRAFT_X + 6, CRAFT_Y + 4, 20, 20, null);
+        g.setFont(HUD_FONT);
+        g.setColor(TEXT);
+        g.drawString(CRAFT_TITLE, CRAFT_X + 32, CRAFT_Y + 19);
+
+        int hovered = craftRecipeAt(mouseX, mouseY);
+        Composite original = g.getComposite();
+        for (int i = 0; i < total; i++) {
+            Recipe recipe = Recipe.get(i);
+            boolean craftable = recipe.canCraft(world, player);
+            int rowY = CRAFT_Y + CRAFT_HEADER_H + i * CRAFT_ROW_H;
+            g.setColor(!craftable ? CRAFT_DIM : i == hovered ? CRAFT_HOVER : CRAFT_ROW);
+            g.fillRect(CRAFT_X + 4, rowY, CRAFT_W - 8, CRAFT_ROW_H - 2);
+            g.setColor(craftable && i == hovered ? SELECTED : BORDER);
+            g.drawRect(CRAFT_X + 4, rowY, CRAFT_W - 9, CRAFT_ROW_H - 3);
+            if (!craftable) {
+                g.setComposite(assets.fadeComposite(6));
+            }
+            Item result = Item.getById(recipe.resultId());
+            if (result != null) {
+                g.drawImage(result.icon(assets), CRAFT_X + 10, rowY + 4, AssetManager.ICON_SIZE, AssetManager.ICON_SIZE, null);
+            }
+            g.setFont(COUNT_FONT);
+            g.setColor(TEXT);
+            if (recipe.resultCount() > 1) {
+                g.drawString(assets.numberText(recipe.resultCount()), CRAFT_X + 26, rowY + 29);
+            }
+            g.drawString(CRAFT_ARROW, CRAFT_X + 48, rowY + 21);
+
+            int ingCount = recipe.ingredientCount();
+            for (int k = 0; k < ingCount; k++) {
+                int ix = CRAFT_X + 72 + k * 66;
+                Item ing = Item.getById(recipe.ingredientId(k));
+                if (ing != null) {
+                    g.drawImage(ing.icon(assets), ix, rowY + 6, 20, 20, null);
+                }
+                g.drawString(assets.numberText(recipe.ingredientAmount(k)), ix + 24, rowY + 21);
+            }
+            byte stationId = recipe.requiredStationId();
+            if (stationId != AirBlock.ID) {
+                Block station = Block.getById(stationId);
+                g.drawImage(station.icon(assets), CRAFT_X + CRAFT_W - 30, rowY + 6, 20, 20, null);
+            }
+            if (!craftable) {
+                g.setComposite(original);
+            }
+        }
     }
 }

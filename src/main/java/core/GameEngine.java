@@ -15,6 +15,7 @@ import javax.swing.JFrame;
 import world.World;
 import world.entity.Player;
 import world.item.Item;
+import world.crafting.Recipe;
 
 /** Canvas chủ động vẽ với ba bộ đệm và cập nhật vật lý, thế giới, vật phẩm ở 60 UPS. */
 public final class GameEngine extends Canvas {
@@ -39,6 +40,8 @@ public final class GameEngine extends Canvas {
     private final transient WorldRenderer renderer = new WorldRenderer(new AssetManager(), WIDTH, HEIGHT);
     private int targetX = -1, targetY = -1;
     private boolean showTarget;
+    private boolean craftOpen;
+    private int lastMouseX = -1, lastMouseY = -1;
     private volatile boolean running = true;
 
     /** Gắn bộ điều khiển và xác định kích thước vùng vẽ. */
@@ -58,23 +61,39 @@ public final class GameEngine extends Canvas {
         running = false;
     }
 
-    /** Cập nhật người chơi, thế giới, camera rồi điều phối đa hình Item.use(...). */
+    /** Cập nhật người chơi, thế giới, camera, bảng chế tạo rồi điều phối đa hình Item.use(...). */
     private void update() {
         int mouseX;
         int mouseY;
         boolean useItem;
+        boolean craftClicked;
         // Khóa qua toàn bộ lần đọc để EDT không xen một sự kiện giữa hai tọa độ.
         synchronized (input) {
             player.update(world, input);
             mouseX = input.mouseX();
             mouseY = input.mouseY();
             useItem = input.useItem();
+            craftOpen = input.isCraftOpen();
+            craftClicked = input.consumeLeftClick();
         }
+        lastMouseX = mouseX;
+        lastMouseY = mouseY;
         world.updateWorld(player);
         camera.follow(player, world);
 
         targetX = -1;
         targetY = -1;
+        if (craftOpen && WorldRenderer.isInCraftPanel(mouseX, mouseY)) {
+            if (craftClicked) {
+                int idx = WorldRenderer.craftRecipeAt(mouseX, mouseY);
+                if (idx >= 0) {
+                    Recipe.get(idx).craft(world, player);
+                }
+            }
+            showTarget = false;
+            return;
+        }
+
         int tx = -1;
         int ty = -1;
         boolean inReach = false;
@@ -107,7 +126,7 @@ public final class GameEngine extends Canvas {
     private boolean render(BufferStrategy buffers) {
         Graphics2D g = (Graphics2D) buffers.getDrawGraphics();
         try {
-            renderer.render(g, world, player, camera, targetX, targetY, showTarget);
+            renderer.render(g, world, player, camera, targetX, targetY, showTarget, craftOpen, lastMouseX, lastMouseY);
         } finally {
             g.dispose();
         }
@@ -167,5 +186,6 @@ public final class GameEngine extends Canvas {
             stop();
             buffers.dispose();
         }
+
     }
 }

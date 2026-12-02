@@ -1,4 +1,4 @@
-package world.item;
+package world.item.Consumable;
 
 import world.Lootable;
 import world.entity.Player;
@@ -9,7 +9,7 @@ public final class FoodItem extends ConsumableItem {
     private static final int HEAL_AMOUNT = 20;
 
     /** Khởi tạo vật phẩm thức ăn. */
-    FoodItem() {
+    public FoodItem() {
         super(Lootable.ITEM_FOOD, 18);
     }
 

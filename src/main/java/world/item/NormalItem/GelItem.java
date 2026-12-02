@@ -1,11 +1,12 @@
-package world.item;
+package world.item.NormalItem;
 
 import world.Lootable;
 import world.World;
 import world.entity.Player;
+import world.item.Item;
 
-public class GelItem extends Item{
-    GelItem(){
+public class GelItem extends Item {
+    public GelItem(){
         super(Lootable.ITEM_GEL, Player.MAX_STACK, 0);
     }
 

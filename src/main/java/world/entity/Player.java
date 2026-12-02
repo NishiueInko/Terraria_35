@@ -141,6 +141,32 @@ public final class Player extends LivingEntity {
         }
     }
 
+    /** Đếm tổng số lượng của một mã vật phẩm trên toàn bộ 9 ô hotbar. */
+    public int countItem(byte itemId) {
+        int total = 0;
+        for (int i = 0; i < HOTBAR_SIZE; i++) {
+            if (hotbarIds[i] == itemId) {
+                total += hotbarCounts[i];
+            }
+        }
+        return total;
+    }
+
+    /** Trừ đúng amount đơn vị của itemId trên hotbar (gọi sau khi đã kiểm tra đủ). */
+    public void consumeItem(byte itemId, int amount) {
+        int remaining = amount;
+        for (int i = 0; i < HOTBAR_SIZE && remaining > 0; i++) {
+            if (hotbarIds[i] == itemId) {
+                int take = Math.min(remaining, hotbarCounts[i]);
+                hotbarCounts[i] -= take;
+                remaining -= take;
+                if (hotbarCounts[i] == 0) {
+                    hotbarIds[i] = Lootable.ITEM_NONE;
+                }
+            }
+        }
+    }
+
     /** Trả chỉ số ô hotbar đang chọn (0..8). */
     public int selectedSlot() { return selectedSlot; }
 

@@ -1,12 +1,13 @@
-package world.item;
+package world.item.Pickaxe;
 
 import world.Lootable;
 import world.World;
+import world.item.ToolItem;
 
 /** Cuốc khai thác khối địa hình rắn (sức mạnh 10, nhịp vung 10 tick). */
 public final class PickaxeItem extends ToolItem {
     /** Khởi tạo cuốc khởi đầu. */
-    PickaxeItem() {
+    public PickaxeItem() {
         super(Lootable.ITEM_PICKAXE, 10, 10);
     }
 
