@@ -144,10 +144,7 @@ public final class InventoryAndArmorTest {
         inv.rightClickContainer(inv.bag(), 20);
         inv.bag().setSlot(20, Lootable.ITEM_STONE, Player.MAX_STACK);
         inv.returnCursor(world, player);
-        assert inv.cursorItemId() == Lootable.ITEM_GEL && inv.cursorCount() == 1;
-        assert world.dropAt(0).itemId() == Lootable.ITEM_WOOD : "Không ghi đè đồ rơi khi trả con trỏ";
-        world.dropAt(0).deactivate();
-        inv.dropCursor(world, player);
-        assert !inv.hasCursorItem() && world.dropAt(0).itemId() == Lootable.ITEM_GEL;
+        assert !inv.hasCursorItem() : "Trả con trỏ khi đầy pool drop phải thu hồi cụm cũ nhất và xóa sạch con trỏ";
+        assert world.dropAt(0).itemId() == Lootable.ITEM_GEL && world.dropAt(0).count() == 1;
     }
 }

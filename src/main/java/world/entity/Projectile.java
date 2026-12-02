@@ -57,12 +57,8 @@ public final class Projectile {
         for (int i = 0; i < world.mobCapacity(); i++) {
             Mob mob = world.mobAt(i);
             if (mob != lastHitTarget && mob.isActive() && mob.overlapsBox(x, y, width, height)
-                    && mob.takeDamage(damage, kx, -2.5f)) {
+                    && world.damageMob(mob, damage, kx, -2.5f)) {
                 lastHitTarget = mob;
-                if (mob.isDead()) {
-                    world.spawnDrop(mob.centerX(), mob.centerY(), mob.lootItemId(), mob.lootCount());
-                    mob.deactivate();
-                }
                 if (--pierceLeft <= 0) {
                     lifeTicks = 0;
                     return;
@@ -70,13 +66,9 @@ public final class Projectile {
             }
         }
         EyeOfCthulhuBoss boss = world.boss();
-        if (boss != lastHitTarget && boss.isActive() && !boss.isRetreating() && !player.isDead()
-                && world.time().phase().isNight() && boss.overlapsBox(x, y, width, height)
-                && boss.takeDamage(damage, kx, -2.5f)) {
+        if (boss != lastHitTarget && boss.overlapsBox(x, y, width, height)
+                && world.damageBoss(damage, kx, -2.5f, !player.isDead())) {
             lastHitTarget = boss;
-            if (boss.isDead()) {
-                world.onBossDefeated();
-            }
             if (--pierceLeft <= 0) {
                 lifeTicks = 0;
             }

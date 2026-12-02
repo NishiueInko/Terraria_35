@@ -6,6 +6,8 @@ public final class WorldTime {
     public static final int CYCLE_TICKS = 7200, NIGHT_START = 4320, TRANSITION_TICKS = 600;
     /** Bậc tối đa cho pha bầu trời đêm và lớp phủ bóng tối cảnh vật. */
     public static final int MAX_SKY_STEP = 16, MAX_SHADE_STEP = 12;
+    /** Khởi tạo cả hai pha khi tạo đồng hồ, trước tick hoặc lần đổi pha đầu tiên. */
+    private static final TimePhase DAY = DayPhase.INSTANCE, NIGHT = NightPhase.INSTANCE;
 
     private int ticks;
 
@@ -26,7 +28,7 @@ public final class WorldTime {
     public void setTicks(int ticks) { this.ticks = Math.floorMod(ticks, CYCLE_TICKS); }
 
     /** Trả pha thời gian đa hình tương ứng với tick hiện tại. */
-    public TimePhase phase() { return ticks < NIGHT_START ? DayPhase.INSTANCE : NightPhase.INSTANCE; }
+    public TimePhase phase() { return ticks < NIGHT_START ? DAY : NIGHT; }
 
     /** Tính bậc pha bầu trời đêm từ 0 (ngày) đến 16 (đêm). */
     public int skyNightStep() { return nightStep(MAX_SKY_STEP); }

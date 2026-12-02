@@ -126,11 +126,12 @@ public final class Inventory {
         return true;
     }
 
-    /** Ném đồ trước mặt; giữ phần chưa rơi được nếu pool đầy. */
+    /** Ném toàn bộ stack đang cầm ra trước mặt và xóa sạch con trỏ. */
     public void dropCursor(World world, Player player) {
         if (hasCursorItem()) {
             float x = player.centerX() + (player.facingRight() ? 20f : -20f);
-            setCursor(cursorId, world.spawnDrop(x, player.centerY(), cursorId, cursorCount, false));
+            world.spawnDrop(x, player.centerY(), cursorId, cursorCount);
+            setCursor(Lootable.ITEM_NONE, 0);
         }
     }
 

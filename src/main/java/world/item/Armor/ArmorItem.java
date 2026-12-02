@@ -22,6 +22,10 @@ public final class ArmorItem extends Item {
     /** Trả số điểm phòng thủ cộng khi mặc. */
     public int defense() { return defense; }
 
+    /** Giáp chỉ mặc nhanh trên mỗi cú nhấn đơn, tránh đổi qua lại liên tục khi giữ chuột. */
+    @Override
+    public boolean autoRepeats() { return false; }
+
     /** Mặc nhanh món giáp đang được chọn trên Hotbar. */
     @Override
     public boolean use(World world, Player player, int tx, int ty, boolean inReach) {

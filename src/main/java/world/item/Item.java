@@ -109,6 +109,9 @@ public abstract class Item implements Usable {
     /** Cho biết vật phẩm có nhắm vào ô lưới để hiển thị khung chọn vàng hay không. */
     public boolean targetsTile() { return false; }
 
+    /** Cho biết vật phẩm có tự lặp hành động khi giữ chuột trái hay chỉ kích hoạt mỗi cú nhấn. */
+    public boolean autoRepeats() { return true; }
+
     /** Trả biểu tượng 24x24 tạo sẵn của vật phẩm. */
     public final BufferedImage icon(AssetManager assets) { return assets.itemIcon(id); }
 }

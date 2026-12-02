@@ -447,13 +447,8 @@ public final class World {
 
     /** Sinh vật phẩm rơi: ưu tiên gộp trong bán kính 28 px, hết slot thì thu hồi cụm cũ nhất. */
     public void spawnDrop(float px, float py, byte itemId, int count) {
-        spawnDrop(px, py, itemId, count, true);
-    }
-
-    /** Trả số lượng chưa thả được, để con trỏ có thể giữ lại khi pool đầy. */
-    int spawnDrop(float px, float py, byte itemId, int count, boolean replaceOldest) {
         if (itemId == Lootable.ITEM_NONE || count <= 0) {
-            return Math.max(0, count);
+            return;
         }
         int remaining = count;
         float mergeSq = DroppedItem.MERGE_RADIUS * DroppedItem.MERGE_RADIUS;
@@ -468,19 +463,15 @@ public final class World {
             }
         }
         while (remaining > 0) {
-            int slot = findDropSlot(replaceOldest);
-            if (slot < 0) {
-                break;
-            }
+            int slot = findDropSlot();
             int chunk = Math.min(remaining, Player.MAX_STACK);
             drops[slot].spawn(px, py, itemId, chunk);
             remaining -= chunk;
         }
-        return remaining;
     }
 
-    /** Tìm slot rảnh hoặc, nếu được phép, slot hoạt động lâu nhất để tái sử dụng. */
-    private int findDropSlot(boolean replaceOldest) {
+    /** Tìm slot rảnh trong pool vật phẩm rơi hoặc slot hoạt động lâu nhất để tái sử dụng. */
+    private int findDropSlot() {
         int oldestIndex = 0;
         int maxAge = -1;
         for (int i = 0; i < DROP_POOL_SIZE; i++) {
@@ -492,7 +483,31 @@ public final class World {
                 oldestIndex = i;
             }
         }
-        return replaceOldest ? oldestIndex : -1;
+        return oldestIndex;
+    }
+
+    /** Gây sát thương lên một Mob thường, tự rơi đồ và thu hồi về pool nếu Mob chết. */
+    public boolean damageMob(Mob mob, int damage, float knockbackX, float knockbackY) {
+        if (!mob.takeDamage(damage, knockbackX, knockbackY)) {
+            return false;
+        }
+        if (mob.isDead()) {
+            spawnDrop(mob.centerX(), mob.centerY(), mob.lootItemId(), mob.lootCount());
+            mob.deactivate();
+        }
+        return true;
+    }
+
+    /** Gây sát thương lên Boss khi đang giao chiến hợp lệ ban đêm, tự rơi thưởng nếu Boss bị hạ. */
+    public boolean damageBoss(int damage, float knockbackX, float knockbackY, boolean playerAlive) {
+        if (!boss.isActive() || boss.isRetreating() || !playerAlive || !time.phase().isNight()
+                || !boss.takeDamage(damage, knockbackX, knockbackY)) {
+            return false;
+        }
+        if (boss.isDead()) {
+            onBossDefeated();
+        }
+        return true;
     }
 
     /** Quét vùng tấn công lên các Mob đang sống, rơi đồ và thu hồi Mob khi chết. */
@@ -502,20 +517,12 @@ public final class World {
         for (int i = 0; i < MOB_POOL_SIZE; i++) {
             Mob mob = mobPool[i];
             if (mob.isActive() && mob.overlapsBox(boxX, boxY, boxW, boxH)
-                && mob.takeDamage(damage, knockbackX, knockbackY)) {
+                && damageMob(mob, damage, knockbackX, knockbackY)) {
                 hits++;
-                if (mob.isDead()) {
-                    spawnDrop(mob.centerX(), mob.centerY(), mob.lootItemId(), mob.lootCount());
-                    mob.deactivate();
-                }
             }
         }
-        if (boss.isActive() && !boss.isRetreating() && time.phase().isNight()
-                && boss.overlapsBox(boxX, boxY, boxW, boxH) && boss.takeDamage(damage, knockbackX, knockbackY)) {
+        if (boss.overlapsBox(boxX, boxY, boxW, boxH) && damageBoss(damage, knockbackX, knockbackY, true)) {
             hits++;
-            if (boss.isDead()) {
-                onBossDefeated();
-            }
         }
         return hits;
     }

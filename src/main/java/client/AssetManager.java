@@ -26,6 +26,8 @@ import world.block.TorchBlock;
 import world.block.TreeTrunkBlock;
 import world.block.WoodBlock;
 import world.block.WorkbenchBlock;
+import world.entity.EyeOfCthulhuBoss;
+import world.entity.Projectile;
 import world.time.TimePhase;
 import world.time.WorldTime;
 import world.wall.DirtWall;
@@ -53,13 +55,17 @@ public final class AssetManager {
     private final BufferedImage[] walls = new BufferedImage[3];
     private final BufferedImage[] itemIcons = new BufferedImage[Lootable.ITEM_SHADOW_LEGGINGS + 1];
     private final BufferedImage[][] mobSprites = new BufferedImage[7][2];
+    private final BufferedImage[] bossSprites = new BufferedImage[6];
+    private final BufferedImage[] arrowSprites = new BufferedImage[16];
+    private final BufferedImage[] projSprites = new BufferedImage[4];
     private final BufferedImage[] player = new BufferedImage[20];
     private final BufferedImage[] swing = new BufferedImage[4];
-    private final BufferedImage sky, daySky, mountains, target, craftIcon, treeTop;
+    private final BufferedImage sky, daySky, mountains, target, craftIcon, treeTop, manaIcon;
     private final AlphaComposite[] fadeComposites = new AlphaComposite[WorldTime.MAX_SKY_STEP + 1];
     private final Color[] shadeColors = new Color[WorldTime.MAX_SHADE_STEP + 1];
     private final Color[] lightShades = new Color[LightMap.MAX_LIGHT + 1];
-    private final String[] numberTexts = new String[1000];
+    private final BufferedImage[] lightTiles = new BufferedImage[LightMap.MAX_LIGHT + 1];
+    private final String[] numberTexts = new String[EyeOfCthulhuBoss.MAX_HP + 1];
 
     /** Nạp toàn bộ texture từ đĩa, cắt/ghép sẵn và tạo bảng pha màu/chuỗi số một lần khi khởi động. */
     public AssetManager() {
@@ -86,8 +92,14 @@ public final class AssetManager {
         walls[StoneWall.ID] = loadWall("Wall_1.png");
         loadItemIcons();
         loadMobSprites();
+        BufferedImage boss = loadImage("NPC_4.png");
+        for (int frame = 0; frame < bossSprites.length; frame++) {
+            bossSprites[frame] = cropFrame(boss, bossSprites.length, frame, 88, 132, false);
+        }
+        loadProjectileSprites();
         loadPlayerSprites();
         craftIcon = fitIcon(loadImage("UI/Craft_Toggle_0.png"));
+        manaIcon = fitIcon(loadImage("Mana.png"));
         BufferedImage skyGrad = loadImage("Background_0.png");
         BufferedImage sun = loadImage("Sun.png");
         daySky = buildDaySky(skyGrad, sun);
@@ -103,6 +115,16 @@ public final class AssetManager {
         }
         for (int i = 0; i <= LightMap.MAX_LIGHT; i++) {
             lightShades[i] = new Color(6, 9, 18, (LightMap.MAX_LIGHT - i) * 238 / LightMap.MAX_LIGHT);
+            BufferedImage tile = new BufferedImage(World.TILE_SIZE, World.TILE_SIZE, BufferedImage.TYPE_INT_ARGB);
+            Graphics2D g = tile.createGraphics();
+            try {
+                g.setComposite(AlphaComposite.Src);
+                g.setColor(lightShades[i]);
+                g.fillRect(0, 0, World.TILE_SIZE, World.TILE_SIZE);
+            } finally {
+                g.dispose();
+            }
+            lightTiles[i] = tile;
         }
         for (int i = 0; i < numberTexts.length; i++) {
             numberTexts[i] = Integer.toString(i);
@@ -176,7 +198,7 @@ public final class AssetManager {
         return scaleImage(core, World.TILE_SIZE, World.TILE_SIZE, false);
     }
 
-    /** Nạp sẵn 14 biểu tượng 24x24 cho công cụ, vũ khí, khối, tường, thức ăn, gel và vật phẩm chế tạo. */
+    /** Nạp sẵn các biểu tượng vật phẩm 24x24 cho HUD, túi đồ và bảng chế tạo. */
     private void loadItemIcons() {
         itemIcons[Lootable.ITEM_PICKAXE] = fitIcon(loadImage("Item_3509.png"));
         itemIcons[Lootable.ITEM_HAMMER] = fitIcon(loadImage("Item_3505.png"));
@@ -209,6 +231,58 @@ public final class AssetManager {
         itemIcons[Lootable.ITEM_GOLD_PICKAXE] = fitIcon(loadImage("Item_3521.png"));
         itemIcons[Lootable.ITEM_COPPER_SWORD] = fitIcon(loadImage("Item_3508.png"));
         itemIcons[Lootable.ITEM_GOLD_SWORD] = fitIcon(loadImage("Item_3520.png"));
+        itemIcons[Lootable.ITEM_AMETHYST] = fitIcon(loadImage("Item_181.png"));
+        itemIcons[Lootable.ITEM_RUBY] = fitIcon(loadImage("Item_178.png"));
+        itemIcons[Lootable.ITEM_LENS] = fitIcon(loadImage("Item_38.png"));
+        itemIcons[Lootable.ITEM_DEMONITE_ORE] = fitIcon(loadImage("Item_56.png"));
+        itemIcons[Lootable.ITEM_WOODEN_ARROW] = fitIcon(loadImage("Item_40.png"));
+        itemIcons[Lootable.ITEM_BOSS_EYE] = fitIcon(loadImage("Item_43.png"));
+        itemIcons[Lootable.ITEM_WOODEN_BOW] = fitIcon(loadImage("Item_39.png"));
+        itemIcons[Lootable.ITEM_COPPER_BOW] = fitIcon(loadImage("Item_3504.png"));
+        itemIcons[Lootable.ITEM_IRON_BOW] = fitIcon(loadImage("Item_99.png"));
+        itemIcons[Lootable.ITEM_GOLD_BOW] = fitIcon(loadImage("Item_3516.png"));
+        itemIcons[Lootable.ITEM_DEMON_BOW] = fitIcon(loadImage("Item_44.png"));
+        itemIcons[Lootable.ITEM_AMETHYST_STAFF] = fitIcon(loadImage("Item_739.png"));
+        itemIcons[Lootable.ITEM_RUBY_STAFF] = fitIcon(loadImage("Item_743.png"));
+        itemIcons[Lootable.ITEM_LIGHTS_BANE] = fitIcon(loadImage("Item_46.png"));
+        itemIcons[Lootable.ITEM_COPPER_HELMET] = fitIcon(loadImage("Item_89.png"));
+        itemIcons[Lootable.ITEM_COPPER_CHESTPLATE] = fitIcon(loadImage("Item_80.png"));
+        itemIcons[Lootable.ITEM_COPPER_LEGGINGS] = fitIcon(loadImage("Item_76.png"));
+        itemIcons[Lootable.ITEM_IRON_HELMET] = fitIcon(loadImage("Item_90.png"));
+        itemIcons[Lootable.ITEM_IRON_CHESTPLATE] = fitIcon(loadImage("Item_81.png"));
+        itemIcons[Lootable.ITEM_IRON_LEGGINGS] = fitIcon(loadImage("Item_77.png"));
+        itemIcons[Lootable.ITEM_GOLD_HELMET] = fitIcon(loadImage("Item_91.png"));
+        itemIcons[Lootable.ITEM_GOLD_CHESTPLATE] = fitIcon(loadImage("Item_82.png"));
+        itemIcons[Lootable.ITEM_GOLD_LEGGINGS] = fitIcon(loadImage("Item_78.png"));
+        itemIcons[Lootable.ITEM_SHADOW_HELMET] = fitIcon(loadImage("Item_102.png"));
+        itemIcons[Lootable.ITEM_SHADOW_CHESTPLATE] = fitIcon(loadImage("Item_101.png"));
+        itemIcons[Lootable.ITEM_SHADOW_LEGGINGS] = fitIcon(loadImage("Item_100.png"));
+    }
+
+    /** Xoay sẵn mũi tên theo 16 hướng và nạp các sprite đạn phép. */
+    private void loadProjectileSprites() {
+        BufferedImage arrow = loadImage("Projectile_1.png");
+        int size = ((int) Math.ceil(Math.hypot(arrow.getWidth(), arrow.getHeight())) + 1) & ~1;
+        for (int i = 0; i < arrowSprites.length; i++) {
+            BufferedImage rotated = new BufferedImage(size, size, BufferedImage.TYPE_INT_ARGB);
+            Graphics2D g = rotated.createGraphics();
+            try {
+                g.setRenderingHint(RenderingHints.KEY_INTERPOLATION, RenderingHints.VALUE_INTERPOLATION_NEAREST_NEIGHBOR);
+                // Ảnh gốc hướng lên, còn góc 0 theo vận tốc hướng sang phải.
+                g.translate(size / 2.0, size / 2.0);
+                g.rotate(Math.PI / 2 + i * 2 * Math.PI / arrowSprites.length);
+                g.translate(-arrow.getWidth() / 2.0, -arrow.getHeight() / 2.0);
+                g.drawImage(arrow, 0, 0, null);
+            } finally {
+                g.dispose();
+            }
+            arrowSprites[i] = rotated;
+        }
+        projSprites[Projectile.TYPE_WOODEN_ARROW] = arrowSprites[0];
+        projSprites[Projectile.TYPE_AMETHYST_BOLT] = loadImage("Projectile_121.png");
+        projSprites[Projectile.TYPE_RUBY_BOLT] = loadImage("Projectile_125.png");
+        projSprites[Projectile.TYPE_DARK_CASTER_BOLT] = tintImage(loadImage("Projectile_122.png"),
+            0.56f, 0.33f, 0.83f, 1.0f);
     }
 
     /** Nạp và cắt hai khung hoạt ảnh cho mỗi loài mob thường. */
@@ -409,8 +483,25 @@ public final class AssetManager {
         return lightShades[Math.max(0, Math.min(LightMap.MAX_LIGHT, level))];
     }
 
+    /** Lấy ô phủ tối đã vẽ sẵn với mức sáng kẹp trong 0..15 (Zero-GC). */
+    public BufferedImage lightTile(int level) {
+        return lightTiles[Math.max(0, Math.min(LightMap.MAX_LIGHT, level))];
+    }
+
     /** Lấy sprite mob thường theo mã loài (0..6) và khung hoạt ảnh (0..1). */
     public BufferedImage mobSprite(byte mobId, int frame) { return mobSprites[mobId][frame & 1]; }
+
+    /** Lấy khung Boss đã cắt sẵn (0..5). */
+    public BufferedImage bossSprite(int frame) { return bossSprites[frame]; }
+
+    /** Lấy mũi tên đã xoay theo góc rời rạc (0..15). */
+    public BufferedImage arrowSprite(int angleIndex) { return arrowSprites[angleIndex]; }
+
+    /** Lấy ảnh sẵn dùng theo loại đạn. */
+    public BufferedImage projectileSprite(byte type) { return projSprites[type]; }
+
+    /** Lấy biểu tượng Mana cho HUD. */
+    public BufferedImage manaIcon() { return manaIcon; }
 
     /** Lấy sprite ghép sẵn của người chơi theo trạng thái hoạt ảnh. */
     public BufferedImage player(int frame, int strike) { return strike >= 0 ? swing[strike] : player[frame]; }
@@ -437,7 +528,7 @@ public final class AssetManager {
         return shadeColors[Math.max(0, Math.min(WorldTime.MAX_SHADE_STEP, step))];
     }
 
-    /** Trả chuỗi số đã cache sẵn (0..999) để vẽ HUD không sinh rác chuỗi. */
+    /** Trả chuỗi số đã cache sẵn (0..1200) để vẽ HUD không sinh rác chuỗi. */
     public String numberText(int value) {
         return numberTexts[Math.max(0, Math.min(numberTexts.length - 1, value))];
     }
