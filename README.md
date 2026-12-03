@@ -1,6 +1,9 @@
 # Terraria 35
 
-Terraria 35 là game 2D chơi đơn bằng Java mang vòng lặp sinh tồn và chiến đấu cốt lõi của Terraria: chu kỳ Ngày/Đêm, hang động ngầm, quặng phân tầng Đồng → Sắt → Vàng và đá quý Amethyst/Ruby, chặt cây lấy gỗ, ánh sáng BFS theo độ sâu & Đuốc, túi đồ 36 ô có kéo/thả + 3 ô Giáp tăng Phòng thủ, thanh Mana, hệ thống `ProjectilePool` Zero-GC cho Cung/Mũi tên & Trượng phép, 37 công thức chế tạo có cuộn, khối tương tác (`Platform`, `Door`, `Chest`), 7 loài Mob (mặt đất, bay, bắn phép) và Boss đầu tiên `Eye of Cthulhu` 2 pha cùng bộ trang bị hậu Boss (`Demonite`).
+Terraria 35 là game sinh tồn 2D chơi đơn viết bằng Java. Thế giới gồm Rừng, Tuyết và Sa mạc, có hang động, quặng phân tầng, chu kỳ Ngày/Đêm, 48 công thức, 10 loài quái thường và 3 boss.
+
+- **Wave 1** bổ sung 3 ô phụ kiện, giày tăng tốc, nhảy thêm trên không và móc kéo (`F`), cùng vết nứt khi đào, hiệu ứng hạt, số sát thương, rung camera và SFX chiến đấu.
+- **Wave 2** bổ sung cây tuyết, xương rồng, vật liệu và tường nền riêng cho từng biome. Ice Slime, Spiked Ice Slime và Sand Slime xuất hiện theo vùng. Nhạc WAV đổi theo menu, boss, biome và Ngày/Đêm.
 
 ## Phần A — Đặc tả phiên bản hiện tại
 
@@ -9,14 +12,12 @@ Terraria 35 là game 2D chơi đơn bằng Java mang vòng lặp sinh tồn và 
 | Vị trí | Trách nhiệm |
 | --- | --- |
 | `core/{Main,GameEngine}.java` | Cửa sổ Swing, Canvas AWT, ba bộ đệm, vòng lặp 60 UPS/60 FPS, ngắm bắn 360°, điều phối đa hình `Item.use(...)`, `Interactable.interact(...)`, kéo/thả Túi–Giáp–Rương và cuộn bảng Crafting. |
-| `world/{World,WorldGenerator,SaveManager,LightMap,ItemContainer,Inventory,ChestStorage,Lootable}.java` | Lưới khối & tường `400 × 150`, sinh địa hình/hang động/quặng/đá quý/cây theo hạt giống (`rngSeed`), lưu/tải nhị phân nén GZIP (`saves/world.dat`, `saves/player.dat`), Fog of War, ánh sáng BFS Zero-GC, kho đồ `ItemContainer` dùng chung cho `Inventory` (36 ô + 3 ô Giáp + con trỏ) và `ChestStorage[16]`, Object Pool `DroppedItem[128]`, `Mob[48]`, `ProjectilePool[128]`, Boss `EyeOfCthulhuBoss` và bảng mã `Lootable`. |
+| `world/{World,WorldGenerator,SaveManager,LightMap,ItemContainer,Inventory,ChestStorage,Lootable}.java` | Lưới khối và tường `400 × 150`, sinh địa hình theo seed, lưu GZIP, Fog of War, ánh sáng BFS, túi 36 ô cùng 3 ô giáp và 3 ô phụ kiện, 16 rương, pool 128 vật phẩm rơi, 60 mob thường, 128 viên đạn và 3 boss tái sử dụng. |
 | `world/time/{TimePhase,DayPhase,NightPhase,WorldTime}.java` | Bộ đếm chu kỳ Ngày/Đêm `7.200` tick và hai pha thời gian đa hình. |
-| `world/block/{Block,ToolType,Interactable,AirBlock,GrassBlock,DirtBlock,StoneBlock,WorkbenchBlock,StoneBrickBlock,OreBlock,WoodBlock,TreeTrunkBlock,TorchBlock,PlatformBlock,DoorBlock,DoorClosedBlock,DoorOpenBlock,ChestBlock}.java` | Hệ thống Flyweight `Block` (`0..18`) đa hình độ mờ, phát sáng, loại công cụ, biến thể vẽ và giao diện `Interactable`. |
-| `world/wall/{Wall,AirWall,DirtWall,StoneWall}.java` | Lớp trừu tượng `Wall implements Lootable` và ba Flyweight tường nền (`0..2`). |
-| `world/item/{Usable,Item,ToolItem,WeaponItem,PlaceableItem,BlockItem,WallItem}` + `Pickaxe/`, `Hammer/`, `Axe/`, `Sword/`, `Bow/`, `Staff/`, `Armor/`, `Consumable/`, `NormalItem/` | Hệ thống Flyweight `Item` (`1..54`) cho Cuốc/Kiếm/Cung/Trượng phép đa bậc, Búa, Rìu, 4 bộ Giáp, vật triệu hồi Boss, khối/tường đặt lưới, vật phẩm tiêu hao và nguyên liệu. |
-| `world/crafting/{Craftable,Recipe,HandRecipe,StationRecipe}.java` | 37 công thức chế tạo bằng tay và tại `WorkbenchBlock`. |
-| `world/entity/{Entity,Damageable,LivingEntity,Player,DroppedItem,Projectile,ProjectilePool,MobBehavior,PassiveBehavior,NeutralBehavior,HostileBehavior,FlyingChaseBehavior,RangedCasterBehavior,EyeOfCthulhuBehavior,Mob,BunnyMob,SlimeMob,ZombieMob,WolfMob,DemonEyeMob,CaveBatMob,DarkCasterMob,EyeOfCthulhuBoss}.java` | Hitbox, va chạm rắn & sàn 1 chiều, di chuyển bay/xuyên khối, chiến đấu & phòng thủ, Mana, đạn Zero-GC, vật phẩm rơi, 7 loài Mob và Boss Eye of Cthulhu 2 pha. |
-| `client/{AssetManager,AudioManager,Camera,InputHandler,Minimap,WorldRenderer}.java` | Nạp sprite thực tế từ `CalamityTexturePack/Content/Images/` (khối, vật phẩm, 16 góc mũi tên, 6 khung Boss, `Mana.png`, khung Minimap, Logo), bảng ánh sáng & chuỗi số `"0".."1200"` Zero-GC, nhạc nền & hiệu ứng SFX có chỉnh âm lượng, Minimap góc & toàn màn hình có Fog of War, camera, nhập liệu (kèm con lăn chuột) và trình vẽ đa lớp (Main Menu, Pause Menu, HUD). |
+| `world/block/`, `world/wall/` | Flyweight cho khối (`0..25`) và tường nền (`0..6`). |
+| `world/item/`, `world/crafting/` | 74 vật phẩm và 48 công thức chế tạo bằng tay hoặc tại bàn chế tạo. |
+| `world/entity/` | Hitbox, chuyển động, chiến đấu, hành vi mob và boss, vật phẩm rơi và đạn dùng pool. |
+| `client/` | Nạp sprite từ `CalamityTexturePack/Content/Images/` và `Terraria/`, vẽ HUD và minimap, xử lý input, phát nhạc WAV và SFX. |
 
 Mã nguồn Java nằm trong `src/main/java` và kiểm thử tự động (`java -ea`) nằm trong `src/test/java`. Dự án chỉ dùng API chuẩn của JDK (Java 17+, UTF-8).
 
@@ -26,12 +27,14 @@ $source = Get-ChildItem src/main/java -Recurse -Filter '*.java' | ForEach-Object
 & "$env:JAVA_HOME\bin\java.exe" -cp target/classes core.Main
 ```
 
+Trên Windows, tạo sáu track tại `audio/music/` từ các MP3 đi kèm bằng `pwsh -NoProfile -File scripts/convert-music.ps1`. Các WAV được tạo cục bộ. Game dùng nhạc PCM tổng hợp nếu thiếu tệp WAV hoặc định dạng tệp không đọc được.
+
 ### 2. Thế giới, khối, tường nền, ánh sáng và chu kỳ Ngày/Đêm
 
 Lưới có `400 × 150` ô, mỗi ô `32 × 32 px` (`12.800 × 4.800 px`), lưu trong hai mảng phẳng `60.000` byte (`tiles` và `walls`). `WorldGenerator` sinh thế giới theo hạt giống `rngSeed` (`xorshift64`, mặc định xác định khi khởi tạo `new World()`):
 - **Tạo thế giới mới (`World.regenerate()`):** Chọn `rngSeed` mới khác hạt giống cũ, xóa trắng toàn bộ lưới khối (`AirBlock`), tường nền (`AirWall`), sương mù (`explored`), rương, thời gian và thực thể tạm rồi sinh lại hoàn toàn địa hình bề mặt (`surfaceY`), hang động, cửa hang, quặng và cây gỗ; đồng thời đặt lại nhân vật mới (`Player.resetNewPlayer`) sạch túi đồ, giáp và con trỏ.
 - **Lưu / Tải (`SaveManager`):** Lưu nguyên tử `saves/world.dat` và `saves/player.dat` bằng nhị phân nén GZIP, bảo toàn đầy đủ lưới khối/tường, `rngSeed` (giữ đúng `surfaceY`), sương mù, rương, thời gian, vị trí, HP/MP, túi đồ và giáp.
-- **Bề mặt & Đất/Đá:** Mặt cỏ ở hàng `45–72` (pha sóng theo `rngSeed`), bên dưới `4–7` ô đất (`DirtWall`) và đá (`StoneWall`) tới đáy.
+- **Biome:** Tuyết ở cột `0–95`, Rừng ở cột `96–303` và Sa mạc ở cột `304–399`. Mỗi vùng có địa tầng và thảm thực vật riêng. Dùng thế giới mới để sinh các địa tầng Wave 2. Tải save cũ sẽ giữ lưới khối và tường đã lưu.
 - **Hang động ngầm:** Đục mạng túi hang (3 bước cellular automata, bảo vệ vùng dưới spawn) giữ nguyên tường nền phía sau, kèm 3 cửa hang thông lên mặt đất.
 - **Quặng & Đá quý phân tầng:** Đồng (`>= surfaceY + 6`), Amethyst (`>= surfaceY + 14`), Sắt (`>= surfaceY + 24`), Ruby (`>= surfaceY + 40`, trên đá), Vàng (`>= surfaceY + 50`) rải theo cụm random-walk; quặng `Demonite` chủ yếu rơi từ Boss Eye of Cthulhu.
 - **Cây gỗ:** Sinh trên mặt cỏ cao `4–7` ô (`TreeTrunkBlock`), tránh vùng spawn và cách nhau tối thiểu `5` ô; chặt bằng Rìu làm rụng dây chuyền lên ngọn và rơi `ITEM_WOOD`.
@@ -67,7 +70,7 @@ Lưới có `400 × 150` ô, mỗi ô `32 × 32 px` (`12.800 × 4.800 px`), lưu
 
 - **Chu kỳ Ngày/Đêm (`WorldTime`):** Dài `7.200` tick (2 phút ở 60 UPS). Tick `0..4.319` là pha `Ngày` (`DayPhase`), tick `4.320..7.199` là pha `Đêm` (`NightPhase`). Hoàng hôn (`3.720..4.319`) và bình minh (`6.600..7.199`) chuyển mượt qua 17 bậc bầu trời (`0..16`) và 13 bậc bóng tối (`0..12`).
 
-### 3. Túi đồ 36 ô + 3 ô Giáp, Vật phẩm (`1..54`), Crafting 37 công thức và Điều khiển
+### 3. Túi đồ, giáp, phụ kiện, chế tạo và điều khiển
 
 Người chơi sở hữu `Inventory` gồm `36` ô (`0..8` là Hotbar, `9..35` là 3 hàng túi phụ, trần xếp chồng `999`/ô), `3` ô Giáp (`HELMET`, `CHESTPLATE`, `LEGGINGS`) cộng tổng Phòng thủ `defense` (giảm sát thương nhận vào theo `Math.max(1, rawDamage - defense)`), và thanh Mana `100 MP` (trễ hồi `90` tick sau khi thi triển, rồi hồi `+1 MP` mỗi `4` tick khi đứng yên hoặc `8` tick khi di chuyển). Khởi đầu cấp sẵn 4 ô: `1: Cuốc`, `2: Búa`, `3: Kiếm`, `4: Rìu`.
 
@@ -86,7 +89,7 @@ Người chơi sở hữu `Inventory` gồm `36` ô (`0..8` là Hotbar, `9..35` 
 | 9, 13 | Thức ăn (`FoodItem`), Bình máu (`PotionItem`) | `ConsumableItem` | Hồi máu khi người chơi đang thiếu HP. |
 | 10, 29–31, 33 | Gel, Amethyst, Ruby, Lens, Wooden Arrow (`GelItem`, `MaterialItem`) | Nguyên liệu / Đạn | Nguyên liệu chế tạo Đuốc, Bình máu, Trượng phép, Mắt triệu hồi Boss và đạn cho Cung. |
 
-- **Crafting 2 cột có cuộn (`Recipe`, 37 công thức):** Phím `C` bật/tắt bảng 2 cột × 10 hàng hiển thị (tự dịch sang phải khi mở cùng Túi đồ), cuộn bằng con lăn chuột hoặc nút `▲`/`▼`; gồm 6 công thức chế tay (`Dirt Wall`, `Stone Wall`, `Workbench`, `Torch`, `Platform`, `Wooden Arrow × 15`) và 31 công thức tại `WorkbenchBlock` (Cuốc/Kiếm/Cung/Giáp các bậc, Trượng Amethyst/Ruby, `Suspicious Looking Eye`, và bộ hậu Boss `Demon Bow`, `Light's Bane`, `Shadow Armor`).
+- **Crafting 2 cột có cuộn:** Phím `C` mở 48 công thức. Chế Deer Thing tại Workbench từ 15 Ice và 2 Lens. Chế Desert Medallion từ 20 Sand và 3 Ruby. Flurry Boots tăng tốc độ chạy như Hermes Boots. Blizzard in a Bottle và Cloud in a Bottle có thể trang bị cùng lúc để nhảy thêm hai lần trên không.
 - **Khối tương tác:**
   - `PlatformBlock`: Đứng từ trên xuống, nhảy xuyên từ dưới lên, giữ `S`/`↓` rơi xuyên xuống.
   - `DoorBlock` (`DoorClosedBlock` / `DoorOpenBlock`): Cao 2 ô; chuột phải đóng/mở đồng bộ (từ chối đóng nếu Player hoặc Mob đang đứng trong khung cửa); mất nền bên dưới sẽ tự gãy và rơi `1 ITEM_DOOR`.
@@ -105,18 +108,18 @@ Người chơi sở hữu `Inventory` gồm `36` ô (`0..8` là Hotbar, `9..35` 
 | Chuột trái / Kéo–thả | Dùng vật phẩm / ngắm bắn 360°; khi mở UI: click-cầm/click-thả hoặc giữ-kéo-thả giữa Túi, Giáp và Rương; click ngoài UI để ném đồ đang cầm ra đất. |
 | Chuột phải | Tương tác `Interactable` trong tầm 5,5 ô; trên ô Túi/Rương đang mở: tách 1 đơn vị lên con trỏ. |
 | Shift + Chuột trái | Mặc/tháo nhanh Giáp hoặc chuyển nhanh cả stack giữa Túi 36 ô và Rương. |
-| Con lăn chuột / Nút `▲` `▼` | Cuộn danh sách 37 công thức trong bảng Crafting. |
+| Con lăn chuột / Nút `▲` `▼` | Cuộn danh sách công thức trong bảng Crafting. |
 
-### 4. Thực thể sống, `ProjectilePool`, Sinh vật (Mob) và Boss Eye of Cthulhu
+### 4. Thực thể sống, đạn và boss
 
 - **Vật lý & Camera:** Hitbox người chơi `24 × 44 px`, tốc độ ngang `4 px/tick`, lực nhảy `10,5 px/tick`, trọng lực `0,55 px/tick²`, tốc độ rơi tối đa `14 px/tick`. Camera nội suy 15% mỗi tick và kẹp trong bản đồ.
 - **Chiến đấu & Hồi sinh:** `LivingEntity` quản lý máu, hook `mitigateDamage(int)`, miễn thương `20` tick và khóa đẩy lùi `8` tick. Người chơi có `100 HP` và `100 MP`; khi máu về `0`, tự hồi sinh đầy HP/MP tại điểm xuất phát với `60` tick miễn thương, hoàn trả đồ trên con trỏ và giữ nguyên túi đồ + giáp.
 - **Đạn (`Projectile` & `ProjectilePool`):** Pool cố định `128` đạn Zero-GC dùng chung cho đạn người chơi (`TYPE_WOODEN_ARROW` có trọng lực, `TYPE_AMETHYST_BOLT`, `TYPE_RUBY_BOLT` xuyên 2 mục tiêu) và đạn quái (`TYPE_DARK_CASTER_BOLT` xuyên tường).
 - **Vật phẩm rơi (`DroppedItem`):** Pool cố định `128` phần tử (`14 × 14 px`), trễ nhặt `12` tick, tự gộp cụm cùng loại trong bán kính `28 px`, tự hút về người chơi trong bán kính `56 px`.
-- **Sinh vật (`Mob`):** Pool cố định `48` bản thể (`8 Bunny`, `8 Slime`, `8 Zombie`, `8 Wolf`, `6 Demon Eye` bay ban đêm rơi `Lens`, `5 Cave Bat` bay dưới hang, `5 Dark Caster` dưới hang bắn đạn phép rơi `Amethyst`), tối đa `14` con hoạt động đồng thời; sinh mỗi `150` tick và tự thu hồi khi cách quá `65` ô.
-- **Boss Eye of Cthulhu (`EyeOfCthulhuBoss`):** Quản lý riêng trong `World`, `1.200 HP`, bay xuyên khối, triệu hồi ban đêm bằng `Suspicious Looking Eye`. Pha 1 (`> 600 HP`, `20` dmg) lượn trên đầu và húc 3 nhịp; Pha 2 (`<= 600 HP`, `28` dmg) mở miệng lượn ngắn và húc 4 nhịp nhanh hơn; rút lui không rơi đồ khi trời sáng hoặc người chơi chết; khi bị hạ rơi `30 Demonite Ore`, `3 Potion` và `10 Wooden Arrow`.
+- **Sinh vật:** Pool 60 bản thể, tối đa 14 mob thường hoạt động cùng lúc. Ice Slime và Spiked Ice Slime xuất hiện ở Tuyết. Sand Slime xuất hiện ở Sa mạc.
+- **Boss:** Mỗi trận chỉ có một boss. Dùng Suspicious Looking Eye vào ban đêm để gọi Eye of Cthulhu (1.000 HP), Deer Thing ở Tuyết để gọi Deerclops (1.500 HP), hoặc Desert Medallion ở Sa mạc để gọi Desert Scourge (1.400 HP). Có thể đánh trúng cả 12 đốt của Desert Scourge bằng vũ khí cận chiến hoặc đạn.
 
 ### 5. Đồ họa, Âm thanh và Hiệu năng
 
-- **Đồ họa (`AssetManager` & `WorldRenderer`):** Cửa sổ `1280 × 720 px`, phóng ảnh nearest-neighbor. `AssetManager` nạp trực tiếp toàn bộ sprite khối (`0..18`), tường nền, cây (`Tree_Tops_0.png`), vật phẩm (`1..54`), 16 góc xoay sẵn của mũi tên, đạn phép, 7 loài Mob, 6 khung hình Boss (`NPC_4.png`), `Mana.png` và nhân vật từ `CalamityTexturePack/Content/Images/` một lần lúc khởi động. Trình vẽ duyệt ô giao camera, vẽ tường, khối, vật phẩm rơi, đạn, Mob, Boss, người chơi, phủ tối theo `LightMap`, rồi vẽ HUD (Hotbar, HP, MP, `DEF`), các bảng UI không chồng lấp, thanh máu Boss ở cạnh dưới và vật phẩm đang kéo trên con trỏ.
-- **Âm thanh & Hiệu năng:** Luồng daemon phát nhạc nền bằng Java Sound. Vòng lặp `System.nanoTime()` giữ ổn định `60 UPS / 60 FPS`, toàn bộ bảng màu, ô phủ tối, `AlphaComposite`, phông chữ, chuỗi số `"0".."1200"`, Flyweight, `LightMap` BFS và các Object Pool đều cấp phát trước để đạt Zero-GC trong `update()` và `render()`.
+- **Đồ họa:** Cửa sổ `1280 × 720 px` phóng ảnh nearest-neighbor. Sprite, góc xoay của Desert Scourge và chữ số đến 1.500 được chuẩn bị khi khởi động. HUD hiển thị biome hiện tại và thanh máu boss, còn minimap hiển thị địa hình đã khám phá.
+- **Âm thanh:** Java Sound phát PCM 16-bit mono 22.050 Hz từ tệp WAV theo khối 8 KiB. Trong trận, ưu tiên là Boss → Tuyết → Sa mạc → Đêm → Ngày. Menu dùng track riêng.

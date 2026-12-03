@@ -19,7 +19,9 @@ public abstract class Block implements Lootable {
         new PlatformBlock(), new DoorClosedBlock(), new DoorOpenBlock(), new ChestBlock(),
         new OreBlock(OreBlock.AMETHYST_ID, 10, ITEM_AMETHYST),
         new OreBlock(OreBlock.RUBY_ID, 20, ITEM_RUBY),
-        new OreBlock(OreBlock.DEMONITE_ID, 30, ITEM_DEMONITE_ORE)
+        new OreBlock(OreBlock.DEMONITE_ID, 30, ITEM_DEMONITE_ORE),
+        new SnowBlock(), new IceBlock(), new SnowTreeTrunkBlock(), new SandBlock(),
+        new HardenedSandBlock(), new SandstoneBlock(), new CactusBlock()
     };
 
     /** Tra đối tượng dùng chung cho mã do bản đồ quản lý. */

@@ -2,6 +2,7 @@ package core;
 
 import client.AssetManager;
 import client.AudioManager;
+import client.AudioManager.MusicTrack;
 import client.Camera;
 import client.InputHandler;
 import client.Minimap;
@@ -328,10 +329,12 @@ public final class GameEngine extends Canvas {
             leftStartedInUi = false;
             dragSlot = -1;
         }
+        updateMusicTrack();
     }
 
     /** Xử lý click 3 nút Main Menu: Tiếp tục, Thế giới mới, Thoát. */
     private void updateMenu() {
+        if (audio != null) audio.setMusicTrack(MusicTrack.MENU);
         boolean clicked;
         int px, py;
         synchronized (input) {
@@ -453,6 +456,20 @@ public final class GameEngine extends Canvas {
         minimap.sync(world, player);
         camera.reset(player, world);
         state = GameState.PLAYING;
+        updateMusicTrack();
+    }
+
+    private void updateMusicTrack() {
+        if (audio == null) return;
+        if (world.isBossActive()) {
+            audio.setMusicTrack(MusicTrack.BOSS);
+            return;
+        }
+        audio.setMusicTrack(switch (world.biomeAtPlayer(player)) {
+            case World.BIOME_SNOW -> MusicTrack.SNOW;
+            case World.BIOME_DESERT -> MusicTrack.DESERT;
+            default -> world.time().phase().isNight() ? MusicTrack.NIGHT : MusicTrack.DAY;
+        });
     }
 
     private void closeAllUi() {

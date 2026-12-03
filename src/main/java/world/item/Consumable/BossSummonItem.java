@@ -5,16 +5,21 @@ import world.World;
 import world.entity.Player;
 import world.item.Item;
 
-/** Mắt khả nghi dùng để triệu hồi Eye of Cthulhu vào ban đêm. */
+/** Vật phẩm triệu hồi một loại boss. */
 public final class BossSummonItem extends Item {
-    /** Khởi tạo vật phẩm triệu hồi với giới hạn 20 Mắt mỗi ô. */
+    private final byte bossType;
+
     public BossSummonItem() {
-        super(Lootable.ITEM_BOSS_EYE, 20, 1);
+        this(Lootable.ITEM_BOSS_EYE, World.BOSS_EYE);
     }
 
-    /** Trừ một Mắt ở ô đang chọn sau khi triệu hồi thành công. */
+    public BossSummonItem(byte itemId, byte bossType) {
+        super(itemId, 20, 1);
+        this.bossType = bossType;
+    }
+
     @Override
     public boolean use(World world, Player player, int tx, int ty, boolean inReach) {
-        return player.selectedItemId() == id() && world.summonBoss(player) && player.consumeSelectedOne();
+        return player.selectedItemId() == id() && world.summonBoss(player, bossType) && player.consumeSelectedOne();
     }
 }

@@ -13,25 +13,37 @@ import world.LightMap;
 import world.Lootable;
 import world.World;
 import world.block.Block;
+import world.block.CactusBlock;
 import world.block.ChestBlock;
 import world.block.DirtBlock;
 import world.block.DoorClosedBlock;
 import world.block.DoorOpenBlock;
 import world.block.GrassBlock;
+import world.block.HardenedSandBlock;
+import world.block.IceBlock;
 import world.block.OreBlock;
 import world.block.PlatformBlock;
+import world.block.SandBlock;
+import world.block.SandstoneBlock;
+import world.block.SnowBlock;
+import world.block.SnowTreeTrunkBlock;
 import world.block.StoneBlock;
 import world.block.StoneBrickBlock;
 import world.block.TorchBlock;
 import world.block.TreeTrunkBlock;
 import world.block.WoodBlock;
 import world.block.WorkbenchBlock;
-import world.entity.EyeOfCthulhuBoss;
+import world.entity.DeerclopsBoss;
 import world.entity.Projectile;
 import world.time.TimePhase;
 import world.time.WorldTime;
 import world.wall.DirtWall;
+import world.wall.HardenedSandWall;
+import world.wall.IceWall;
+import world.wall.SandstoneWall;
+import world.wall.SnowWall;
 import world.wall.StoneWall;
+import world.wall.Wall;
 
 /** Nạp và cắt sẵn toàn bộ texture từ CalamityTexturePack cùng bảng màu/chữ cache Zero-GC. */
 public final class AssetManager {
@@ -53,23 +65,26 @@ public final class AssetManager {
     private static final int MAX_SHADE_ALPHA = 150;
 
     private final BufferedImage[][] tiles = new BufferedImage[Block.count()][TILE_COORDS.length];
-    private final BufferedImage[] walls = new BufferedImage[3];
-    private final BufferedImage[] itemIcons = new BufferedImage[Lootable.ITEM_GRAPPLING_HOOK + 1];
-    private final BufferedImage[][] mobSprites = new BufferedImage[7][2];
+    private final BufferedImage[] walls = new BufferedImage[Wall.count()];
+    private final BufferedImage[] itemIcons = new BufferedImage[Lootable.ITEM_FORBIDDEN_FRAGMENT + 1];
+    private final BufferedImage[][] mobSprites = new BufferedImage[TimePhase.MOB_SAND_SLIME + 1][2];
     private final BufferedImage[] bossSprites = new BufferedImage[6];
+    private final BufferedImage[] deerclopsSprites = new BufferedImage[12];
+    private final BufferedImage[] scourgeHead = new BufferedImage[16], scourgeTail = new BufferedImage[16];
+    private final BufferedImage[][] scourgeBody = new BufferedImage[4][16];
     private final BufferedImage[] arrowSprites = new BufferedImage[16], hookSprites = new BufferedImage[16];
     private final BufferedImage[] tileCracks = new BufferedImage[4];
     private final BufferedImage hookChain;
-    private final BufferedImage[] projSprites = new BufferedImage[4];
+    private final BufferedImage[] projSprites = new BufferedImage[Projectile.TYPE_SAND_BLAST + 1];
     private final BufferedImage[] player = new BufferedImage[20];
     private final BufferedImage[] swing = new BufferedImage[4];
-    private final BufferedImage sky, daySky, mountains, target, craftIcon, treeTop, manaIcon;
+    private final BufferedImage sky, daySky, mountains, target, craftIcon, treeTop, snowTreeTop, manaIcon;
     private final BufferedImage logo, heartIcon, minimapFrame;
     private final AlphaComposite[] fadeComposites = new AlphaComposite[WorldTime.MAX_SKY_STEP + 1];
     private final Color[] shadeColors = new Color[WorldTime.MAX_SHADE_STEP + 1];
     private final Color[] lightShades = new Color[LightMap.MAX_LIGHT + 1];
     private final BufferedImage[] lightTiles = new BufferedImage[LightMap.MAX_LIGHT + 1];
-    private final String[] numberTexts = new String[EyeOfCthulhuBoss.MAX_HP + 1];
+    private final String[] numberTexts = new String[DeerclopsBoss.MAX_HP + 1];
 
     /** Nạp toàn bộ texture từ đĩa, cắt/ghép sẵn và tạo bảng pha màu/chuỗi số một lần khi khởi động. */
     public AssetManager() {
@@ -92,14 +107,21 @@ public final class AssetManager {
         loadDoorTiles(DoorClosedBlock.ID, "Tiles_10.png");
         loadDoorTiles(DoorOpenBlock.ID, "Tiles_11.png");
         loadSingleTile(ChestBlock.ID, "Item_48.png");
+        loadBiomeTiles();
+        snowTreeTop = scaleImage(loadImage("snowbiometree/Tree_Tops_4.png"), 96, 96, false);
         walls[DirtWall.ID] = loadWall("Wall_2.png");
         walls[StoneWall.ID] = loadWall("Wall_1.png");
+        walls[SnowWall.ID] = loadWall("Wall_40.png");
+        walls[IceWall.ID] = loadWall("Wall_71.png");
+        walls[HardenedSandWall.ID] = loadWall("Wall_216.png");
+        walls[SandstoneWall.ID] = loadWall("Wall_187.png");
         loadItemIcons();
         loadMobSprites();
         BufferedImage boss = loadImage("NPC_4.png");
         for (int frame = 0; frame < bossSprites.length; frame++) {
             bossSprites[frame] = cropFrame(boss, bossSprites.length, frame, 88, 132, false);
         }
+        loadBiomeBossSprites();
         loadProjectileSprites();
         hookChain = scaleImage(loadImage("Chain.png"), 16, 16, false);
         loadRotations(loadImage("Projectile_13.png"), hookSprites);
@@ -172,6 +194,21 @@ public final class AssetManager {
             BufferedImage cell = sheet.getSubimage(sx, sy, TILE_CELL, TILE_CELL);
             tiles[id][mask] = scaleImage(cell, World.TILE_SIZE, World.TILE_SIZE, false);
         }
+    }
+
+    private void loadBiomeTiles() {
+        loadTiles(SnowBlock.ID, "Tiles_147.png");
+        loadTiles(IceBlock.ID, "Tiles_161.png");
+        loadTiles(SandBlock.ID, "Tiles_53.png");
+        loadTiles(HardenedSandBlock.ID, "Tiles_397.png");
+        loadTiles(SandstoneBlock.ID, "Tiles_396.png");
+        fillTileAll(SnowTreeTrunkBlock.ID, scaleImage(loadImage("snowbiometree/Tiles_5_snow.png"),
+            World.TILE_SIZE, World.TILE_SIZE, false));
+        BufferedImage cactus = loadImage("Tiles_80.png");
+        fillTileAll(CactusBlock.ID, scaleImage(cactus.getSubimage(0, TILE_STEP, TILE_CELL, TILE_CELL),
+            World.TILE_SIZE, World.TILE_SIZE, false));
+        tiles[CactusBlock.ID][1] = scaleImage(cactus.getSubimage(0, 0, TILE_CELL, TILE_CELL),
+            World.TILE_SIZE, World.TILE_SIZE, false);
     }
 
     /** Nạp ảnh đơn cho khối chức năng (như Bàn chế tạo), căn sát đáy ô 32x32 và dùng chung cho 16 mask. */
@@ -277,6 +314,21 @@ public final class AssetManager {
         itemIcons[Lootable.ITEM_SHINY_RED_BALLOON] = fitIcon(loadImage("Item_159.png"));
         itemIcons[Lootable.ITEM_BAND_OF_REGEN] = fitIcon(loadImage("Item_49.png"));
         itemIcons[Lootable.ITEM_GRAPPLING_HOOK] = fitIcon(loadImage("Item_84.png"));
+        itemIcons[Lootable.ITEM_SNOW] = fitIcon(loadImage("Item_593.png"));
+        itemIcons[Lootable.ITEM_ICE] = fitIcon(loadImage("Item_664.png"));
+        itemIcons[Lootable.ITEM_SAND] = fitIcon(loadImage("Item_169.png"));
+        itemIcons[Lootable.ITEM_HARDENED_SAND] = fitIcon(loadImage("Item_3272.png"));
+        itemIcons[Lootable.ITEM_SANDSTONE] = fitIcon(loadImage("Item_3271.png"));
+        itemIcons[Lootable.ITEM_CACTUS] = fitIcon(loadImage("Item_276.png"));
+        itemIcons[Lootable.ITEM_SNOW_WALL] = fitIcon(loadImage("Item_745.png"));
+        itemIcons[Lootable.ITEM_ICE_WALL] = fitIcon(walls[IceWall.ID]);
+        itemIcons[Lootable.ITEM_HARDENED_SAND_WALL] = fitIcon(walls[HardenedSandWall.ID]);
+        itemIcons[Lootable.ITEM_SANDSTONE_WALL] = fitIcon(loadImage("Item_3347.png"));
+        itemIcons[Lootable.ITEM_DEER_THING] = fitIcon(loadImage("more/Deer_Thing.png"));
+        itemIcons[Lootable.ITEM_DESERT_MEDALLION] = fitIcon(loadImage("Desert_Scourge/Desert_Medallion.png"));
+        itemIcons[Lootable.ITEM_FLURRY_BOOTS] = fitIcon(loadImage("Item_1579.png"));
+        itemIcons[Lootable.ITEM_BLIZZARD_IN_BOTTLE] = fitIcon(loadImage("Item_987.png"));
+        itemIcons[Lootable.ITEM_FORBIDDEN_FRAGMENT] = fitIcon(loadImage("Item_3783.png"));
     }
 
     /** Xoay sẵn mũi tên theo 16 hướng và nạp các sprite đạn phép. */
@@ -287,6 +339,9 @@ public final class AssetManager {
         projSprites[Projectile.TYPE_RUBY_BOLT] = loadImage("Projectile_125.png");
         projSprites[Projectile.TYPE_DARK_CASTER_BOLT] = tintImage(loadImage("Projectile_122.png"),
             0.56f, 0.33f, 0.83f, 1.0f);
+        projSprites[Projectile.TYPE_ICE_SPIKE] = loadImage("Projectile_118.png");
+        projSprites[Projectile.TYPE_DEERCLOPS_ICE] = loadImage("Projectile_119.png");
+        projSprites[Projectile.TYPE_SAND_BLAST] = loadImage("Projectile_174.png");
     }
 
     private static void loadRotations(BufferedImage sprite, BufferedImage[] frames) {
@@ -339,6 +394,55 @@ public final class AssetManager {
         BufferedImage caster = loadImage("NPC_32.png");
         mobSprites[TimePhase.MOB_DARK_CASTER][0] = cropFrame(caster, 6, 0, 36, 48, true);
         mobSprites[TimePhase.MOB_DARK_CASTER][1] = cropFrame(caster, 6, 1, 36, 48, true);
+        loadSlimeSprites(TimePhase.MOB_ICE_SLIME, "NPC_147.png", 2);
+        loadSlimeSprites(TimePhase.MOB_SPIKED_ICE_SLIME, "NPC_184.png", 2);
+        loadSlimeSprites(TimePhase.MOB_SAND_SLIME, "NPC_537.png", 3);
+    }
+
+    private void loadSlimeSprites(byte id, String name, int frameCount) {
+        BufferedImage sheet = loadImage(name);
+        for (int frame = 0; frame < mobSprites[id].length; frame++) {
+            mobSprites[id][frame] = cropFrame(sheet, frameCount, frame, sheet.getWidth(), sheet.getHeight() / frameCount, false);
+        }
+    }
+
+    private void loadBiomeBossSprites() {
+        BufferedImage deer = loadImage("more/PC _ Computer - Terraria - Bosses - Deerclops.png");
+        // Hàng cuối chứa mảnh vỡ và phần ghi công.
+        int[] columns = {0, 0, 0, 1, 1, 1, 3, 3, 3, 4, 4, 4};
+        int[] rows = {0, 1, 2, 0, 1, 2, 0, 1, 2, 0, 3, 4};
+        for (int frame = 0; frame < deerclopsSprites.length; frame++) {
+            BufferedImage cell = trimTransparent(deer.getSubimage(columns[frame] * 218, rows[frame] * 242, 218, 242));
+            deerclopsSprites[frame] = scaleImage(cell, cell.getWidth() * 110 / 218, cell.getHeight() * 126 / 242, false);
+        }
+
+        BufferedImage head = loadImage("Desert_Scourge/Desert_Scourge_Head.png");
+        loadRotations(scaleImage(head, 56, 66, false), scourgeHead);
+        BufferedImage body = loadImage("Desert_Scourge/Desert_Scourge_Body.png");
+        // Mép phân cách nằm giữa hai cột và hai hàng có kích thước khác nhau.
+        int[] x = {0, 156, body.getWidth()};
+        int[] y = {0, 110, body.getHeight()};
+        for (int i = 0; i < scourgeBody.length; i++) {
+            int col = i % 2, row = i / 2;
+            BufferedImage segment = trimTransparent(body.getSubimage(x[col], y[row], x[col + 1] - x[col], y[row + 1] - y[row]));
+            loadRotations(scaleImage(segment, 52, 48, false), scourgeBody[i]);
+        }
+        BufferedImage tail = loadImage("Desert_Scourge/Desert_Scourge_Tail.png");
+        loadRotations(scaleImage(tail, 46, 50, false), scourgeTail);
+    }
+
+    private static BufferedImage trimTransparent(BufferedImage cell) {
+        int left = cell.getWidth(), top = cell.getHeight(), right = -1, bottom = -1;
+        for (int y = 0; y < cell.getHeight(); y++) {
+            for (int x = 0; x < cell.getWidth(); x++) {
+                if ((cell.getRGB(x, y) >>> 24) == 0) continue;
+                left = Math.min(left, x);
+                top = Math.min(top, y);
+                right = Math.max(right, x);
+                bottom = Math.max(bottom, y);
+            }
+        }
+        return cell.getSubimage(left, top, right - left + 1, bottom - top + 1);
     }
 
     /** Ghép sẵn 20 khung di chuyển và 4 khung vung tay từ bộ sprite nhân vật và giáp Terraria. */
@@ -489,7 +593,7 @@ public final class AssetManager {
     /** Lấy biến thể địa hình theo loại và mask. */
     public BufferedImage tile(byte id, int mask) { return tiles[id][mask]; }
 
-    /** Lấy họa tiết tường nền theo mã tường (1..2). */
+    /** Lấy họa tiết tường nền theo mã tường. */
     public BufferedImage wall(byte id) { return walls[id]; }
 
     /** Trả biểu tượng 24x24 theo mã vật phẩm, hoặc null nếu chưa nạp ảnh. */
@@ -500,6 +604,7 @@ public final class AssetManager {
 
     /** Lấy ảnh tán lá cây 96x96 cho ô ngọn TreeTrunkBlock. */
     public BufferedImage treeTop() { return treeTop; }
+    public BufferedImage snowTreeTop() { return snowTreeTop; }
 
     /** Lấy màu phủ tối theo mức sáng 0..15 đã tạo sẵn (Zero-GC). */
     public Color lightShade(int level) {
@@ -511,11 +616,15 @@ public final class AssetManager {
         return lightTiles[Math.max(0, Math.min(LightMap.MAX_LIGHT, level))];
     }
 
-    /** Lấy sprite mob thường theo mã loài (0..6) và khung hoạt ảnh (0..1). */
+    /** Lấy sprite mob thường theo mã loài và khung hoạt ảnh (0..1). */
     public BufferedImage mobSprite(byte mobId, int frame) { return mobSprites[mobId][frame & 1]; }
 
     /** Lấy khung Boss đã cắt sẵn (0..5). */
     public BufferedImage bossSprite(int frame) { return bossSprites[frame]; }
+    public BufferedImage deerclopsSprite(int frame) { return deerclopsSprites[frame]; }
+    public BufferedImage scourgeHead(int angle) { return scourgeHead[angle]; }
+    public BufferedImage scourgeBody(int variant, int angle) { return scourgeBody[variant][angle]; }
+    public BufferedImage scourgeTail(int angle) { return scourgeTail[angle]; }
 
     /** Lấy mũi tên đã xoay theo góc rời rạc (0..15). */
     public BufferedImage arrowSprite(int angleIndex) { return arrowSprites[angleIndex]; }

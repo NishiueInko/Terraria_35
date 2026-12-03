@@ -69,7 +69,7 @@ public final class TierAndCraftingTest {
         }
 
         // 5. Bảng có đúng 42 công thức và giữ các công thức cũ ở vị trí ban đầu.
-        assert Recipe.count() == 42 : "Phải có đúng 42 công thức, thực tế=" + Recipe.count();
+        assert Recipe.count() == 48 : "Phải có đúng 48 công thức, thực tế=" + Recipe.count();
         Player crafter = new Player(world);
         crafter.pickupItem(Lootable.ITEM_WOOD, 25, Player.MAX_STACK);
         crafter.pickupItem(Lootable.ITEM_GEL, 5, Player.MAX_STACK);

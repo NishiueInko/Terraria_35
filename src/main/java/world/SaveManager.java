@@ -12,7 +12,7 @@ import java.util.zip.GZIPInputStream;
 import java.util.zip.GZIPOutputStream;
 import world.block.Block;
 import world.entity.Player;
-import world.wall.StoneWall;
+import world.wall.Wall;
 
 /** Lưu và tải 1 bản lưu mặc định (world.dat + player.dat) bằng nhị phân nén GZIP chuẩn JDK. */
 public final class SaveManager {
@@ -87,7 +87,7 @@ public final class SaveManager {
                 if (tiles[i] < 0 || tiles[i] >= Block.count()) {
                     tiles[i] = 0;
                 }
-                if (walls[i] < 0 || walls[i] > StoneWall.ID) {
+                if (walls[i] < 0 || walls[i] >= Wall.count()) {
                     walls[i] = 0;
                 }
             }

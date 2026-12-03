@@ -14,6 +14,9 @@ import world.World;
 import world.block.AirBlock;
 import world.block.Block;
 import world.crafting.Recipe;
+import world.entity.BossMob;
+import world.entity.DeerclopsBoss;
+import world.entity.DesertScourgeBoss;
 import world.entity.DroppedItem;
 import world.entity.EyeOfCthulhuBoss;
 import world.entity.Mob;
@@ -120,9 +123,9 @@ public final class WorldRenderer {
         }
         drawDrops(g, world, camX, camY);
         drawMobs(g, world, camX, camY);
-        EyeOfCthulhuBoss boss = world.boss();
-        if (boss.isActive()) {
-            drawBoss(g, boss, camX, camY);
+        BossMob boss = world.activeBoss();
+        if (boss != null) {
+            drawActiveBoss(g, boss, camX, camY);
         }
         drawProjectiles(g, world.projectiles(), camX, camY);
         if (player.isHookActive()) drawHook(g, player, camX, camY);
@@ -147,7 +150,7 @@ public final class WorldRenderer {
         if (craftOpen) {
             drawCraftingPanel(g, world, player, inventoryOpen, craftScroll, mouseX, mouseY);
         }
-        if (boss.isActive()) {
+        if (boss != null) {
             drawBossHealthBar(g, boss);
         }
         if (mapOpen && minimap != null) {
@@ -469,12 +472,30 @@ public final class WorldRenderer {
         }
     }
 
-    /** Vẽ Boss căn giữa hitbox và nhấp nháy khi trúng đòn. */
-    private void drawBoss(Graphics2D g, EyeOfCthulhuBoss boss, int camX, int camY) {
-        if ((boss.hurtTicks() & 3) < 2) {
-            BufferedImage sprite = assets.bossSprite(boss.bossFrame());
-            g.drawImage(sprite, Math.round(boss.centerX()) - camX - sprite.getWidth() / 2,
-                Math.round(boss.centerY()) - camY - sprite.getHeight() / 2, null);
+    private void drawActiveBoss(Graphics2D g, BossMob boss, int camX, int camY) {
+        if ((boss.hurtTicks() & 3) >= 2) return;
+        if (boss instanceof EyeOfCthulhuBoss eye) {
+            BufferedImage sprite = assets.bossSprite(eye.bossFrame());
+            g.drawImage(sprite, Math.round(eye.centerX()) - camX - sprite.getWidth() / 2,
+                Math.round(eye.centerY()) - camY - sprite.getHeight() / 2, null);
+        } else if (boss instanceof DeerclopsBoss deer) {
+            BufferedImage sprite = assets.deerclopsSprite(deer.bossFrame());
+            int w = sprite.getWidth(), h = sprite.getHeight();
+            int x = Math.round(deer.centerX()) - camX - w / 2;
+            int y = Math.round(deer.bottom()) - camY - h;
+            if (deer.facingRight()) g.drawImage(sprite, x, y, null);
+            else g.drawImage(sprite, x + w, y, -w, h, null);
+        } else if (boss instanceof DesertScourgeBoss scourge) {
+            int last = scourge.segmentCount() - 1;
+            for (int i = last; i >= 0; i--) {
+                int angle = scourge.segmentAngle(i);
+                BufferedImage sprite;
+                if (i == last) sprite = assets.scourgeTail(angle);
+                else if (i == 0) sprite = assets.scourgeHead(angle);
+                else sprite = assets.scourgeBody(scourge.segmentVariant(i), angle);
+                g.drawImage(sprite, Math.round(scourge.segmentX(i)) - camX - sprite.getWidth() / 2,
+                    Math.round(scourge.segmentY(i)) - camY - sprite.getHeight() / 2, null);
+            }
         }
     }
 
@@ -554,7 +575,8 @@ public final class WorldRenderer {
         g.drawString("DEF", 334, 78);
         g.drawString(assets.numberText(player.defense()), 362, 78);
         g.drawString(world.time().phase().label(), 394, 78);
-        g.drawString(UI_HINT, 438, 78);
+        g.drawString(World.biomeLabel(world.biomeAtPlayer(player)), 442, 78);
+        g.drawString(UI_HINT, 520, 78);
     }
 
     /** Vẽ nền, phần đầy và viền của một thanh chỉ số. */
@@ -568,12 +590,12 @@ public final class WorldRenderer {
     }
 
     /** Vẽ tên và số máu chính xác trên thanh Boss. */
-    private void drawBossHealthBar(Graphics2D g, EyeOfCthulhuBoss boss) {
+    private void drawBossHealthBar(Graphics2D g, BossMob boss) {
         drawBar(g, BOSS_X, BOSS_Y, BOSS_W, BOSS_H, boss.hp(), boss.maxHp(),
             boss.isPhase2() ? BOSS_PHASE_TWO : BOSS_PHASE_ONE);
         g.setFont(HUD_FONT);
         g.setColor(TEXT);
-        g.drawString("Eye of Cthulhu", 524, 680);
+        g.drawString(boss.bossName(), 516, 680);
         g.drawString(assets.numberText(boss.hp()), 643, 680);
         g.drawString("/", 677, 680);
         g.drawString(assets.numberText(boss.maxHp()), 690, 680);

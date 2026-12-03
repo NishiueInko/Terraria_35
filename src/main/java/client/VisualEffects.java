@@ -5,9 +5,16 @@ import java.awt.Font;
 import java.awt.Graphics2D;
 import java.util.Arrays;
 import world.World;
+import world.block.CactusBlock;
 import world.block.DirtBlock;
 import world.block.GrassBlock;
+import world.block.HardenedSandBlock;
+import world.block.IceBlock;
 import world.block.OreBlock;
+import world.block.SandBlock;
+import world.block.SandstoneBlock;
+import world.block.SnowBlock;
+import world.block.SnowTreeTrunkBlock;
 import world.block.TreeTrunkBlock;
 import world.block.WoodBlock;
 
@@ -18,7 +25,8 @@ public final class VisualEffects {
     private static final Color[] PARTICLE_COLORS = {
         new Color(0x87939e), new Color(0x986840), new Color(0x75a743), new Color(0xbd9968),
         new Color(0xd2a250), new Color(0xb279dc), new Color(0xcc4653), new Color(0x90a6f9),
-        new Color(0xe9f1f2), new Color(0xcad0d5)
+        new Color(0xe9f1f2), new Color(0xcad0d5), new Color(0x8fd2ed), new Color(0xe8cd85),
+        new Color(0xb78c51), new Color(0x628d48)
     };
     private static final Color[] NUMBER_COLORS = {
         Color.WHITE, new Color(0xffda65), new Color(0xff6268), new Color(0x85ed81)
@@ -36,9 +44,14 @@ public final class VisualEffects {
         int color = switch (blockId) {
             case DirtBlock.ID -> 1;
             case GrassBlock.ID -> 2;
-            case WoodBlock.ID, TreeTrunkBlock.ID -> 3;
+            case WoodBlock.ID, TreeTrunkBlock.ID, SnowTreeTrunkBlock.ID -> 3;
             case OreBlock.COPPER_ID, OreBlock.IRON_ID, OreBlock.GOLD_ID -> 4;
             case OreBlock.AMETHYST_ID, OreBlock.RUBY_ID, OreBlock.DEMONITE_ID -> 5;
+            case SnowBlock.ID -> CLOUD;
+            case IceBlock.ID -> 10;
+            case SandBlock.ID -> 11;
+            case HardenedSandBlock.ID, SandstoneBlock.ID -> 12;
+            case CactusBlock.ID -> 13;
             default -> 0;
         };
         spawnBurst((tx + 0.5f) * World.TILE_SIZE, (ty + 0.5f) * World.TILE_SIZE, color, count);

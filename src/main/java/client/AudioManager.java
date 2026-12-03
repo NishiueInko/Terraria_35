@@ -1,19 +1,37 @@
 package client;
 
+import java.io.BufferedInputStream;
+import java.io.ByteArrayInputStream;
+import java.io.IOException;
+import java.io.InputStream;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.Locale;
 import javax.sound.sampled.AudioFormat;
+import javax.sound.sampled.AudioInputStream;
 import javax.sound.sampled.AudioSystem;
 import javax.sound.sampled.BooleanControl;
 import javax.sound.sampled.Clip;
 import javax.sound.sampled.FloatControl;
 import javax.sound.sampled.LineUnavailableException;
+import javax.sound.sampled.SourceDataLine;
+import javax.sound.sampled.UnsupportedAudioFileException;
 
-/** Phát nhạc nền và 7 hiệu ứng SFX tổng hợp PCM (Zero-GC, không thư viện ngoài). */
+/** Phát nhạc nền WAV theo ngữ cảnh và 14 hiệu ứng SFX tổng hợp PCM. */
 public final class AudioManager {
     /** Các hiệu ứng âm thanh cốt lõi trong gameplay và menu. */
     public enum Sfx { DIG, PLACE, SWING, HIT, PICKUP, CRAFT, UI_CLICK,
         MOB_HIT, MOB_KILL, PLAYER_HURT, BOSS_ROAR, BOSS_DEFEAT, DOUBLE_JUMP, HOOK_SHOOT }
 
+    public enum MusicTrack {
+        MENU, DAY, NIGHT, SNOW, DESERT, BOSS;
+
+        private final Path path = Path.of("audio", "music", name().toLowerCase(Locale.ROOT) + ".wav");
+    }
+
     private static final int SAMPLE_RATE = 22_050;
+    private static final AudioFormat PCM_FORMAT = new AudioFormat(SAMPLE_RATE, 16, 1, true, false);
+    private static final int STREAM_BUFFER_SIZE = 8192;
     private static final int NOTE_SAMPLES = SAMPLE_RATE * 3 / 5;
     private static final int[] NOTES = {57, 64, 67, 62, 55, 62, 65, 60};
     private static final int[] BASS = {45, 45, 48, 48, 43, 43, 41, 41};
@@ -21,7 +39,7 @@ public final class AudioManager {
 
     private final Thread thread = new Thread(this::play, "terraria-35-audio");
     private final int[] nextVoice = new int[Sfx.values().length];
-    private volatile Clip bgmClip;
+    private volatile MusicTrack desiredTrack = MusicTrack.MENU;
     private volatile Clip[][] sfxPool;
     private volatile float musicVolume = 1f, sfxVolume = 1f;
     private volatile boolean stopped;
@@ -37,12 +55,18 @@ public final class AudioManager {
     /** Trả âm lượng SFX hiện tại (0..1). */
     public float sfxVolume() { return sfxVolume; }
 
-    /** Đặt âm lượng nhạc nền (0..1) và cập nhật ngay cho Clip BGM nếu đang mở. */
+    /** Đặt âm lượng nhạc nền (0..1) cho khối PCM tiếp theo. */
     public void setMusicVolume(float volume) {
-        float clamped = clampVolume(volume);
-        musicVolume = clamped;
-        applyGain(bgmClip, clamped);
+        musicVolume = clampVolume(volume);
     }
+
+    public void setMusicTrack(MusicTrack track) {
+        if (track != null) desiredTrack = track;
+    }
+
+    public MusicTrack musicTrack() { return desiredTrack; }
+
+    static Path trackPath(MusicTrack track) { return track.path; }
 
     /** Đặt âm lượng hiệu ứng SFX (0..1) và cập nhật cho toàn bộ pool Clip SFX. */
     public void setSfxVolume(float volume) {
@@ -87,26 +111,89 @@ public final class AudioManager {
         }
     }
 
-    /** Nạp BGM + pool SFX một lần, bật lặp và đóng mọi Clip khi luồng bị ngắt. */
+    /** Mở các thiết bị và phát nhạc trên luồng riêng, dùng chung một vùng đệm PCM. */
     private void play() {
-        AudioFormat format = new AudioFormat(SAMPLE_RATE, 16, 1, true, false);
-        Clip[][] pool = openSfxPool(format, sfxVolume);
+        if (stopped) return;
+        Clip[][] pool = openSfxPool(PCM_FORMAT, sfxVolume);
         sfxPool = pool;
-        try (Clip bgm = AudioSystem.getClip()) {
-            byte[] pcm = compose();
-            bgm.open(format, pcm, 0, pcm.length);
-            bgmClip = bgm;
-            applyGain(bgm, musicVolume);
-            bgm.loop(Clip.LOOP_CONTINUOUSLY);
-            Thread.sleep(Long.MAX_VALUE);
-        } catch (InterruptedException ignored) {
-            Thread.currentThread().interrupt();
-        } catch (LineUnavailableException | IllegalArgumentException | SecurityException unavailable) {
-            System.err.println("Âm thanh không khả dụng trên thiết bị này.");
+        try {
+            byte[] buffer = new byte[STREAM_BUFFER_SIZE];
+            byte[] fallbackPcm = compose();
+            while (!stopped) playTrack(desiredTrack, buffer, fallbackPcm);
+        } catch (LineUnavailableException | IllegalArgumentException | SecurityException | IOException unavailable) {
+            if (!stopped) System.err.println("Nhạc nền không khả dụng trên thiết bị này.");
+            // Một thiết bị có thể phát Clip SFX dù không mở được SourceDataLine.
+            try {
+                if (!stopped) Thread.sleep(Long.MAX_VALUE);
+            } catch (InterruptedException ignored) {
+                Thread.currentThread().interrupt();
+            }
         } finally {
-            bgmClip = null;
             sfxPool = null;
             closeSfxPool(pool);
+        }
+    }
+
+    private void playTrack(MusicTrack track, byte[] buffer, byte[] fallbackPcm)
+            throws LineUnavailableException, IOException {
+        Path path = trackPath(track);
+        float gain = musicVolume;
+        try (SourceDataLine line = AudioSystem.getSourceDataLine(PCM_FORMAT)) {
+            line.open(PCM_FORMAT, STREAM_BUFFER_SIZE);
+            line.start();
+            while (!stopped && desiredTrack == track) {
+                try (AudioInputStream stream = openTrack(path, fallbackPcm)) {
+                    long framesLeft = stream.getFrameLength();
+                    int size;
+                    while (!stopped && desiredTrack == track && (size = stream.read(buffer)) > 0) {
+                        if (stopped || desiredTrack != track) break;
+                        float targetGain = musicVolume;
+                        scalePcm(buffer, size, gain, targetGain);
+                        gain = targetGain;
+                        framesLeft -= size / PCM_FORMAT.getFrameSize();
+                        line.write(buffer, 0, size);
+                    }
+                    if (!stopped && desiredTrack == track && framesLeft > 0) path = null;
+                } catch (IOException interruptedRead) {
+                    if (path == null) throw interruptedRead;
+                    path = null;
+                }
+            }
+            line.flush();
+        }
+    }
+
+    static AudioInputStream openTrack(Path path, byte[] fallbackPcm) {
+        try {
+            if (path != null && Files.isRegularFile(path)) {
+                InputStream input = new BufferedInputStream(Files.newInputStream(path));
+                try {
+                    AudioInputStream stream = AudioSystem.getAudioInputStream(input);
+                    if (PCM_FORMAT.matches(stream.getFormat()) && stream.getFrameLength() > 0) {
+                        input = null; // AudioInputStream sẽ đóng luồng sau khi phát.
+                        return stream;
+                    }
+                } finally {
+                    if (input != null) input.close();
+                }
+            }
+        } catch (IOException | UnsupportedAudioFileException | IllegalArgumentException | SecurityException invalid) {
+            // Dùng nhạc tổng hợp nếu không đọc được WAV PCM.
+        }
+        return new AudioInputStream(new ByteArrayInputStream(fallbackPcm), PCM_FORMAT, fallbackPcm.length / 2);
+    }
+
+    private static void scalePcm(byte[] buffer, int size, float from, float to) {
+        if (from == 1f && to == 1f) return;
+        int fadeSamples = Math.min(64, size / 2);
+        float gain = from;
+        float step = (to - from) / fadeSamples;
+        for (int offset = 0; offset < size; offset += 2) {
+            gain = offset < fadeSamples * 2 ? gain + step : to;
+            int sample = (buffer[offset + 1] << 8) | (buffer[offset] & 0xff);
+            sample = (int) (sample * gain);
+            buffer[offset] = (byte) sample;
+            buffer[offset + 1] = (byte) (sample >> 8);
         }
     }
 

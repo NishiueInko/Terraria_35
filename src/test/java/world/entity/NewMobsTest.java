@@ -21,7 +21,7 @@ public final class NewMobsTest {
     /** Kiểm tra toàn bộ chỉ số, thông số quái mới và tỉ lệ sinh ban đêm. */
     private static void poolAndNightDistribution() {
         World world = new World();
-        assert world.mobCapacity() == 48 && World.MAX_ACTIVE_MOBS == 14;
+        assert world.mobCapacity() == 60 && World.MAX_ACTIVE_MOBS == 14;
         byte[] mobTypes = {TimePhase.MOB_BUNNY, TimePhase.MOB_SLIME, TimePhase.MOB_ZOMBIE,
             TimePhase.MOB_WOLF, TimePhase.MOB_DEMON_EYE, TimePhase.MOB_CAVE_BAT, TimePhase.MOB_DARK_CASTER};
         int[] slotEnds = {8, 16, 24, 32, 38, 43, 48};

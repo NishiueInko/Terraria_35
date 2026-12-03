@@ -8,23 +8,35 @@ import java.awt.image.DataBufferInt;
 import world.World;
 import world.block.AirBlock;
 import world.block.Block;
+import world.block.CactusBlock;
 import world.block.ChestBlock;
 import world.block.DirtBlock;
 import world.block.DoorClosedBlock;
 import world.block.DoorOpenBlock;
 import world.block.GrassBlock;
+import world.block.HardenedSandBlock;
+import world.block.IceBlock;
 import world.block.OreBlock;
 import world.block.PlatformBlock;
+import world.block.SandBlock;
+import world.block.SandstoneBlock;
+import world.block.SnowBlock;
+import world.block.SnowTreeTrunkBlock;
 import world.block.StoneBlock;
 import world.block.StoneBrickBlock;
 import world.block.TorchBlock;
 import world.block.TreeTrunkBlock;
 import world.block.WoodBlock;
 import world.block.WorkbenchBlock;
-import world.entity.EyeOfCthulhuBoss;
+import world.entity.BossMob;
 import world.entity.Player;
 import world.wall.DirtWall;
+import world.wall.HardenedSandWall;
+import world.wall.IceWall;
+import world.wall.SandstoneWall;
+import world.wall.SnowWall;
 import world.wall.StoneWall;
+import world.wall.Wall;
 
 /** Bản đồ thu nhỏ có Fog of War cập nhật tăng dần Zero-GC qua bộ đệm pixel trực tiếp. */
 public final class Minimap {
@@ -44,7 +56,7 @@ public final class Minimap {
     private static final String FULL_TITLE = "Bản đồ thế giới  [M / ESC]";
 
     private static final int[] BLOCK_COLORS = new int[Block.count()];
-    private static final int[] WALL_COLORS = new int[3];
+    private static final int[] WALL_COLORS = new int[Wall.count()];
     static {
         BLOCK_COLORS[AirBlock.ID] = 0;
         BLOCK_COLORS[GrassBlock.ID] = 0xff3da34d;
@@ -65,8 +77,19 @@ public final class Minimap {
         BLOCK_COLORS[OreBlock.AMETHYST_ID] = 0xffa855f7;
         BLOCK_COLORS[OreBlock.RUBY_ID] = 0xffe11d48;
         BLOCK_COLORS[OreBlock.DEMONITE_ID] = 0xff5b3fa6;
+        BLOCK_COLORS[SnowBlock.ID] = 0xffe6f3f9;
+        BLOCK_COLORS[IceBlock.ID] = 0xff88cddd;
+        BLOCK_COLORS[SnowTreeTrunkBlock.ID] = 0xff577b71;
+        BLOCK_COLORS[SandBlock.ID] = 0xffe7cd82;
+        BLOCK_COLORS[HardenedSandBlock.ID] = 0xffc39a53;
+        BLOCK_COLORS[SandstoneBlock.ID] = 0xffac793c;
+        BLOCK_COLORS[CactusBlock.ID] = 0xff568b44;
         WALL_COLORS[DirtWall.ID] = 0xff4a3022;
         WALL_COLORS[StoneWall.ID] = 0xff3b3f47;
+        WALL_COLORS[SnowWall.ID] = 0xff869cac;
+        WALL_COLORS[IceWall.ID] = 0xff426b85;
+        WALL_COLORS[HardenedSandWall.ID] = 0xff765630;
+        WALL_COLORS[SandstoneWall.ID] = 0xff5e412d;
     }
 
     private final BufferedImage image = new BufferedImage(World.WIDTH, World.HEIGHT, BufferedImage.TYPE_INT_ARGB);
@@ -123,8 +146,8 @@ public final class Minimap {
             srcX, srcY, srcX + VIEW_TILES_W, srcY + VIEW_TILES_H, null);
 
         drawMarker(g, dstX + (px - srcX) * 2, dstY + (py - srcY) * 2, PLAYER_DOT, 5);
-        EyeOfCthulhuBoss boss = world.boss();
-        if (boss.isActive()) {
+        BossMob boss = world.activeBoss();
+        if (boss != null) {
             int bx = (int) (boss.centerX() / World.TILE_SIZE);
             int by = (int) (boss.centerY() / World.TILE_SIZE);
             if (bx >= srcX && bx < srcX + VIEW_TILES_W && by >= srcY && by < srcY + VIEW_TILES_H) {
@@ -159,8 +182,8 @@ public final class Minimap {
         int px = (int) (player.centerX() / World.TILE_SIZE);
         int py = (int) (player.centerY() / World.TILE_SIZE);
         drawMarker(g, x + px * FULL_SCALE, y + py * FULL_SCALE, PLAYER_DOT, 6);
-        EyeOfCthulhuBoss boss = world.boss();
-        if (boss.isActive()) {
+        BossMob boss = world.activeBoss();
+        if (boss != null) {
             int bx = (int) (boss.centerX() / World.TILE_SIZE);
             int by = (int) (boss.centerY() / World.TILE_SIZE);
             drawMarker(g, x + bx * FULL_SCALE, y + by * FULL_SCALE, BOSS_DOT, 8);

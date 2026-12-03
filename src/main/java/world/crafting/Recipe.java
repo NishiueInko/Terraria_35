@@ -8,7 +8,7 @@ import world.item.Item;
 
 /** Lớp trừu tượng Flyweight đóng gói công thức chế tạo và bảng đăng ký tĩnh REGISTRY. */
 public abstract class Recipe implements Craftable {
-    /** Bảng 42 công thức theo thứ tự thiết kế, giữ 15 mục đầu của Giai đoạn 1. */
+    /** Bảng công thức theo thứ tự thiết kế. */
     private static final Recipe[] REGISTRY = {
             new HandRecipe(Lootable.ITEM_DIRT_WALL, 4, Lootable.ITEM_DIRT, 1),
             new HandRecipe(Lootable.ITEM_STONE_WALL, 4, Lootable.ITEM_STONE, 1),
@@ -51,7 +51,13 @@ public abstract class Recipe implements Craftable {
             new StationRecipe(WorkbenchBlock.ID, Lootable.ITEM_HERMES_BOOTS, 1, Lootable.ITEM_IRON_ORE, 4, Lootable.ITEM_GEL, 6),
             new StationRecipe(WorkbenchBlock.ID, Lootable.ITEM_CLOUD_IN_BOTTLE, 1, Lootable.ITEM_GEL, 6, Lootable.ITEM_AMETHYST, 2),
             new StationRecipe(WorkbenchBlock.ID, Lootable.ITEM_SHINY_RED_BALLOON, 1, Lootable.ITEM_GEL, 8, Lootable.ITEM_RUBY, 2),
-            new StationRecipe(WorkbenchBlock.ID, Lootable.ITEM_BAND_OF_REGEN, 1, Lootable.ITEM_GOLD_ORE, 4, Lootable.ITEM_POTION, 2)
+            new StationRecipe(WorkbenchBlock.ID, Lootable.ITEM_BAND_OF_REGEN, 1, Lootable.ITEM_GOLD_ORE, 4, Lootable.ITEM_POTION, 2),
+            new HandRecipe(Lootable.ITEM_SNOW_WALL, 4, Lootable.ITEM_SNOW, 1),
+            new HandRecipe(Lootable.ITEM_SANDSTONE_WALL, 4, Lootable.ITEM_SANDSTONE, 1),
+            new StationRecipe(WorkbenchBlock.ID, Lootable.ITEM_DEER_THING, 1, Lootable.ITEM_ICE, 15, Lootable.ITEM_LENS, 2),
+            new StationRecipe(WorkbenchBlock.ID, Lootable.ITEM_DESERT_MEDALLION, 1, Lootable.ITEM_SAND, 20, Lootable.ITEM_RUBY, 3),
+            new StationRecipe(WorkbenchBlock.ID, Lootable.ITEM_FLURRY_BOOTS, 1, Lootable.ITEM_ICE, 12, Lootable.ITEM_IRON_ORE, 4),
+            new StationRecipe(WorkbenchBlock.ID, Lootable.ITEM_BLIZZARD_IN_BOTTLE, 1, Lootable.ITEM_ICE, 12, Lootable.ITEM_AMETHYST, 3)
     };
 
     private final byte resultId;

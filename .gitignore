@@ -2,6 +2,7 @@
 target/
 *.class
 saves/
+/audio/music/*.wav
 
 # IDE
 .idea/

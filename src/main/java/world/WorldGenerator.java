@@ -2,13 +2,24 @@ package world;
 
 import java.util.Arrays;
 import world.block.AirBlock;
+import world.block.CactusBlock;
 import world.block.DirtBlock;
 import world.block.GrassBlock;
+import world.block.HardenedSandBlock;
+import world.block.IceBlock;
 import world.block.OreBlock;
+import world.block.SandBlock;
+import world.block.SandstoneBlock;
+import world.block.SnowBlock;
+import world.block.SnowTreeTrunkBlock;
 import world.block.StoneBlock;
 import world.block.TreeTrunkBlock;
 import world.wall.AirWall;
 import world.wall.DirtWall;
+import world.wall.HardenedSandWall;
+import world.wall.IceWall;
+import world.wall.SandstoneWall;
+import world.wall.SnowWall;
 import world.wall.StoneWall;
 
 /** Bộ sinh địa hình theo hạt giống: mặt cỏ, hang động ngầm, quặng phân tầng và cây gỗ. */
@@ -39,11 +50,33 @@ final class WorldGenerator {
             int s = world.surfaceY(x);
             surface[x] = s;
             int depth = 4 + (int) (2 + 1.9 * Math.sin(x * 0.081 + depthPhase));
-            tiles[s * w + x] = GrassBlock.ID;
+            byte biome = world.biomeAt(x);
+            byte top = GrassBlock.ID, shallow = DirtBlock.ID, deep = StoneBlock.ID;
+            byte shallowWall = DirtWall.ID, deepWall = StoneWall.ID;
+            if (biome == World.BIOME_SNOW) {
+                top = shallow = SnowBlock.ID;
+                deep = IceBlock.ID;
+                shallowWall = SnowWall.ID;
+                deepWall = IceWall.ID;
+            } else if (biome == World.BIOME_DESERT) {
+                top = shallow = SandBlock.ID;
+                deep = SandstoneBlock.ID;
+                shallowWall = HardenedSandWall.ID;
+                deepWall = SandstoneWall.ID;
+            }
+            tiles[s * w + x] = top;
             for (int y = s + 1; y < h; y++) {
-                boolean dirt = y <= s + depth;
-                tiles[y * w + x] = dirt ? DirtBlock.ID : StoneBlock.ID;
-                walls[y * w + x] = dirt ? DirtWall.ID : StoneWall.ID;
+                int index = y * w + x;
+                if (y <= s + depth) {
+                    tiles[index] = shallow;
+                    walls[index] = shallowWall;
+                } else if (biome == World.BIOME_DESERT && y <= s + depth + 10) {
+                    tiles[index] = HardenedSandBlock.ID;
+                    walls[index] = shallowWall;
+                } else {
+                    tiles[index] = deep;
+                    walls[index] = deepWall;
+                }
             }
         }
         carveCaves(tiles, surface);
@@ -130,7 +163,8 @@ final class WorldGenerator {
             for (int s = 0; s < size; s++) {
                 if (x >= 2 && x < w - 2 && y >= surface[x] + minDepth && y < h - 4) {
                     byte cur = tiles[y * w + x];
-                    if (cur == StoneBlock.ID || (cur == DirtBlock.ID && oreId != OreBlock.RUBY_ID)) {
+                    if (cur == StoneBlock.ID || (oreId != OreBlock.RUBY_ID
+                            && (cur == DirtBlock.ID || cur == IceBlock.ID || cur == SandstoneBlock.ID))) {
                         tiles[y * w + x] = oreId;
                     }
                 }
@@ -144,15 +178,23 @@ final class WorldGenerator {
     /** Sinh cây gỗ cao 4..7 ô trên mặt cỏ, tránh vùng spawn và cách nhau tối thiểu 5 ô. */
     private void growTrees(byte[] tiles, int[] surface) {
         int w = World.WIDTH, spawnX = w / 2, lastTreeX = -10;
-        for (int x = 8; x < w - 8; x++) {
+        for (int x = 6; x <= w - 6; x++) {
             if (Math.abs(x - spawnX) <= 4 || x - lastTreeX < 5) {
                 continue;
             }
             int s = surface[x];
-            if (tiles[s * w + x] == GrassBlock.ID && tiles[(s - 1) * w + x] == AirBlock.ID && nextInt(100) < 22) {
-                int height = 4 + nextInt(4);
+            byte vegetation = switch (tiles[s * w + x]) {
+                case GrassBlock.ID -> TreeTrunkBlock.ID;
+                case SnowBlock.ID -> SnowTreeTrunkBlock.ID;
+                case SandBlock.ID -> CactusBlock.ID;
+                default -> AirBlock.ID;
+            };
+            if (vegetation == SnowTreeTrunkBlock.ID && x > World.SNOW_END - 4) continue;
+            if (vegetation == CactusBlock.ID && (x < World.DESERT_START + 4 || x - lastTreeX < 6)) continue;
+            if (vegetation != AirBlock.ID && tiles[(s - 1) * w + x] == AirBlock.ID && nextInt(100) < 22) {
+                int height = vegetation == CactusBlock.ID ? 2 + nextInt(3) : 4 + nextInt(4);
                 for (int dy = 1; dy <= height && s - dy > 1; dy++) {
-                    tiles[(s - dy) * w + x] = TreeTrunkBlock.ID;
+                    tiles[(s - dy) * w + x] = vegetation;
                 }
                 lastTreeX = x;
             }

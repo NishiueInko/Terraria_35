@@ -43,6 +43,10 @@ public final class MobilityAndHookTest {
         player.update(world, input);
         float boostDx = player.x() - x1;
         assert Math.abs(normalDx - 4.0f) < 0.01f && Math.abs(boostDx - 5.6f) < 0.01f;
+        player.inventory().setAccessorySlot(0, Lootable.ITEM_FLURRY_BOOTS);
+        float flurryStartX = player.x();
+        player.update(world, input);
+        assert Math.abs(player.x() - flurryStartX - 5.6f) < 0.01f;
         release(input, KeyEvent.VK_D);
 
         // 2. Shiny Red Balloon increases jump vy from -10.5 to -12.6
@@ -75,6 +79,21 @@ public final class MobilityAndHookTest {
         press(input, KeyEvent.VK_SPACE);
         player.update(world, input);
         assert player.vy > vyBeforeSecond : "Chỉ được nhảy đôi 1 lần mỗi lần rời đất";
+        release(input, KeyEvent.VK_SPACE);
+        for (int t = 0; t < 100 && !player.onGround(); t++) player.update(world, input);
+        assert player.onGround();
+
+        player.inventory().setAccessorySlot(1, Lootable.ITEM_BLIZZARD_IN_BOTTLE);
+        press(input, KeyEvent.VK_SPACE);
+        player.update(world, input);
+        for (int jump = 0; jump < 3; jump++) {
+            release(input, KeyEvent.VK_SPACE);
+            for (int t = 0; t < 5; t++) player.update(world, input);
+            float beforeJump = player.vy;
+            press(input, KeyEvent.VK_SPACE);
+            player.update(world, input);
+            assert jump < 2 ? player.vy < beforeJump : player.vy > beforeJump;
+        }
         release(input, KeyEvent.VK_SPACE);
         for (int t = 0; t < 100 && !player.onGround(); t++) player.update(world, input);
         assert player.onGround();

@@ -195,7 +195,7 @@ public final class BossAndPhase2RecipesTest {
 
     /** Kiểm tra thứ tự, trạm và nguyên liệu của toàn bộ 22 công thức mới. */
     private static void phase2RecipesMatchSpec() {
-        assert Recipe.count() == 42;
+        assert Recipe.count() == 48;
         assertRecipe(15, ITEM_WOODEN_ARROW, ITEM_WOOD, 1, ITEM_STONE, 1);
         assertRecipe(16, ITEM_WOODEN_BOW, ITEM_WOOD, 8, ITEM_NONE, 0);
         assertRecipe(17, ITEM_COPPER_BOW, ITEM_COPPER_ORE, 6, ITEM_WOOD, 2);

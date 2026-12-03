@@ -9,13 +9,16 @@ import world.Lootable;
 public abstract class Wall implements Lootable {
     /** Thứ tự phần tử trùng với mã byte trong mảng tường nền của World. */
     private static final Wall[] REGISTRY = {
-        new AirWall(), new DirtWall(), new StoneWall()
+        new AirWall(), new DirtWall(), new StoneWall(),
+        new SnowWall(), new IceWall(), new HardenedSandWall(), new SandstoneWall()
     };
 
     /** Tra đối tượng tường dùng chung theo mã byte O(1). */
     public static Wall getById(byte id) {
         return REGISTRY[id];
     }
+
+    public static int count() { return REGISTRY.length; }
 
     /** Cho biết tường có hiển thị trên màn hình hay không. */
     public abstract boolean isVisible();

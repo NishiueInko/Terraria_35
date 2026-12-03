@@ -6,7 +6,8 @@ import world.World;
 public final class Projectile {
     /** Mã mũi tên và các loại đạn phép khớp bảng sprite. */
     public static final byte TYPE_WOODEN_ARROW = 0, TYPE_AMETHYST_BOLT = 1,
-        TYPE_RUBY_BOLT = 2, TYPE_DARK_CASTER_BOLT = 3;
+        TYPE_RUBY_BOLT = 2, TYPE_DARK_CASTER_BOLT = 3,
+        TYPE_ICE_SPIKE = 4, TYPE_DEERCLOPS_ICE = 5, TYPE_SAND_BLAST = 6;
 
     private byte type;
     private boolean fromPlayer, noclip;
@@ -65,8 +66,8 @@ public final class Projectile {
                 }
             }
         }
-        EyeOfCthulhuBoss boss = world.boss();
-        if (boss != lastHitTarget && boss.overlapsBox(x, y, width, height)
+        BossMob boss = world.activeBoss();
+        if (boss != null && boss != lastHitTarget && boss.overlapsAttackBox(x, y, width, height)
                 && world.damageBoss(damage, kx, -2.5f, !player.isDead())) {
             lastHitTarget = boss;
             if (--pierceLeft <= 0) {

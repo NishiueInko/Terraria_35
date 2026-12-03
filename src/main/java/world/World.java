@@ -2,25 +2,34 @@ package world;
 
 import world.block.AirBlock;
 import world.block.Block;
+import world.block.CactusBlock;
 import world.block.ChestBlock;
 import world.block.DoorClosedBlock;
 import world.block.DoorOpenBlock;
 import world.block.Interactable;
 import world.block.PlatformBlock;
+import world.block.SandBlock;
+import world.block.SnowTreeTrunkBlock;
 import world.block.StoneBlock;
 import world.block.ToolType;
 import world.block.TorchBlock;
 import world.block.TreeTrunkBlock;
 import world.entity.BunnyMob;
+import world.entity.BossMob;
 import world.entity.CaveBatMob;
 import world.entity.DarkCasterMob;
 import world.entity.DemonEyeMob;
+import world.entity.DeerclopsBoss;
+import world.entity.DesertScourgeBoss;
 import world.entity.DroppedItem;
 import world.entity.EyeOfCthulhuBoss;
+import world.entity.IceSlimeMob;
 import world.entity.Mob;
 import world.entity.Player;
 import world.entity.ProjectilePool;
+import world.entity.SandSlimeMob;
 import world.entity.SlimeMob;
+import world.entity.SpikedIceSlimeMob;
 import world.entity.ZombieMob;
 import world.entity.WolfMob;
 import world.item.Item;
@@ -46,10 +55,13 @@ public final class World {
 
     /** Số cột, số hàng và kích thước ô tính bằng pixel. */
     public static final int WIDTH = 400, HEIGHT = 150, TILE_SIZE = 32;
+    public static final int SNOW_END = 96, DESERT_START = 304;
+    public static final byte BIOME_FOREST = 0, BIOME_SNOW = 1, BIOME_DESERT = 2;
+    public static final byte BOSS_EYE = 0, BOSS_DEERCLOPS = 1, BOSS_DESERT_SCOURGE = 2;
     /** Kích thước biên thế giới tính bằng pixel. */
     public static final int PIXEL_WIDTH = WIDTH * TILE_SIZE, PIXEL_HEIGHT = HEIGHT * TILE_SIZE;
     /** Dung lượng pool vật phẩm rơi, pool sinh vật, giới hạn sinh vật hoạt động và pool rương. */
-    public static final int DROP_POOL_SIZE = 128, MOB_POOL_SIZE = 48, MAX_ACTIVE_MOBS = 14, CHEST_POOL_SIZE = 16;
+    public static final int DROP_POOL_SIZE = 128, MOB_POOL_SIZE = 60, MAX_ACTIVE_MOBS = 14, CHEST_POOL_SIZE = 16;
     /** Chu kỳ sinh quái (tick) và khoảng cách sinh/thu hồi tính theo ô. */
     private static final int SPAWN_INTERVAL = 150, SPAWN_MIN_TILES = 24, SPAWN_MAX_TILES = 42;
     /** Khoảng cách sinh quái hang động tính theo ô. */
@@ -72,6 +84,9 @@ public final class World {
     private final DroppedItem[] drops = new DroppedItem[DROP_POOL_SIZE];
     private final Mob[] mobPool = new Mob[MOB_POOL_SIZE];
     private final EyeOfCthulhuBoss boss = new EyeOfCthulhuBoss();
+    private final DeerclopsBoss deerclopsBoss = new DeerclopsBoss();
+    private final DesertScourgeBoss desertScourgeBoss = new DesertScourgeBoss();
+    private final BossMob[] bosses = {boss, deerclopsBoss, desertScourgeBoss};
     private final ProjectilePool projectiles = new ProjectilePool();
     private final ChestStorage[] chests = new ChestStorage[CHEST_POOL_SIZE];
     private int activeChestIndex = -1;
@@ -118,8 +133,13 @@ public final class World {
         for (int i = 38; i < 43; i++) {
             mobPool[i] = new CaveBatMob();
         }
-        for (int i = 43; i < MOB_POOL_SIZE; i++) {
+        for (int i = 43; i < 48; i++) {
             mobPool[i] = new DarkCasterMob();
+        }
+        for (int i = 0; i < 4; i++) {
+            mobPool[48 + i] = new IceSlimeMob();
+            mobPool[52 + i] = new SpikedIceSlimeMob();
+            mobPool[56 + i] = new SandSlimeMob();
         }
         for (int i = 0; i < CHEST_POOL_SIZE; i++) {
             chests[i] = new ChestStorage();
@@ -211,9 +231,9 @@ public final class World {
         if (!block.isBreakable() || block.requiredTool() != toolType || power < block.requiredPower()) {
             return false;
         }
-        if (id == TreeTrunkBlock.ID) {
+        if (id == TreeTrunkBlock.ID || id == SnowTreeTrunkBlock.ID || id == CactusBlock.ID) {
             int cy = y;
-            while (cy >= 0 && tiles[cy * WIDTH + x] == TreeTrunkBlock.ID) {
+            while (cy >= 0 && tiles[cy * WIDTH + x] == id) {
                 tiles[cy * WIDTH + x] = AirBlock.ID;
                 spawnDrop((x + 0.5f) * TILE_SIZE, (cy + 0.5f) * TILE_SIZE, block.lootItemId(), block.lootCount());
                 cy--;
@@ -276,6 +296,11 @@ public final class World {
             if (!hasBlockSupport(x, y)) {
                 return false;
             }
+        } else if (blockId == CactusBlock.ID) {
+            byte support = getBlockId(x, y + 1);
+            if (support != SandBlock.ID && support != CactusBlock.ID) {
+                return false;
+            }
         } else {
             return false;
         }
@@ -302,7 +327,7 @@ public final class World {
 
     /** Đặt tường nền vào ô thoáng (!isSolid) còn trống khi có ít nhất 1 ô kề làm điểm tựa. */
     public boolean placeWall(int x, int y, byte wallId) {
-        if (!contains(x, y) || isSolid(x, y) || wallId <= AirWall.ID || wallId > StoneWall.ID
+        if (!contains(x, y) || isSolid(x, y) || wallId <= AirWall.ID || wallId >= Wall.count()
             || getWallId(x, y) != AirWall.ID || !hasWallSupport(x, y)) {
             return false;
         }
@@ -586,12 +611,15 @@ public final class World {
         return true;
     }
 
-    /** Gây sát thương lên Boss khi đang giao chiến hợp lệ ban đêm, tự rơi thưởng nếu Boss bị hạ. */
+    /** Gây sát thương lên Boss đang giao chiến và rơi thưởng khi Boss bị hạ. */
     public boolean damageBoss(int damage, float knockbackX, float knockbackY, boolean playerAlive) {
+        BossMob boss = activeBoss();
+        if (boss == null || boss.isRetreating() || !playerAlive || (boss.requiresNight() && !time.phase().isNight())) {
+            return false;
+        }
         int hpBefore = boss.hp();
         boolean wasPhase2 = boss.isPhase2();
-        if (!boss.isActive() || boss.isRetreating() || !playerAlive || !time.phase().isNight()
-                || !boss.takeDamage(damage, knockbackX, knockbackY)) {
+        if (!boss.takeDamage(damage, knockbackX, knockbackY)) {
             return false;
         }
         if (listener != null) {
@@ -617,7 +645,9 @@ public final class World {
                 hits++;
             }
         }
-        if (boss.overlapsBox(boxX, boxY, boxW, boxH) && damageBoss(damage, knockbackX, knockbackY, true)) {
+        BossMob boss = activeBoss();
+        if (boss != null && boss.overlapsAttackBox(boxX, boxY, boxW, boxH)
+                && damageBoss(damage, knockbackX, knockbackY, true)) {
             hits++;
         }
         return hits;
@@ -625,23 +655,37 @@ public final class World {
 
     /** Triệu hồi Boss phía trên người chơi khi trời tối và chưa có Boss hoạt động. */
     public boolean summonBoss(Player player) {
-        if (!time.phase().isNight() || boss.isActive()) {
+        return summonBoss(player, BOSS_EYE);
+    }
+
+    public boolean summonBoss(Player player, byte bossType) {
+        if (bossType < 0 || bossType >= bosses.length || player.isDead() || isBossActive()) {
             return false;
         }
-        boss.spawnAt(player.centerX() - boss.width() * 0.5f, Math.max(32f, player.y() - 12f * TILE_SIZE));
+        BossMob boss = bosses[bossType];
+        byte requiredBiome = boss.requiredBiome();
+        if ((boss.requiresNight() && !time.phase().isNight())
+                || (requiredBiome >= 0 && requiredBiome != biomeAtPlayer(player))) {
+            return false;
+        }
+        boss.summonAt(this, player);
         if (listener != null) listener.onBossRoar(boss.centerX(), boss.centerY());
         return true;
     }
 
     /** Rơi phần thưởng một lần khi Boss bị hạ trong trận rồi thu hồi Boss. */
     public void onBossDefeated() {
-        if (!boss.isActive() || !boss.isDead() || boss.isRetreating()) {
+        BossMob boss = activeBoss();
+        if (boss == null || !boss.isDead() || boss.isRetreating()) {
             return;
         }
         float x = boss.centerX(), y = boss.centerY();
+        int col = (int) (x / TILE_SIZE), row = (int) (y / TILE_SIZE);
+        int openRow = row;
+        while (openRow > 0 && isSolid(col, openRow)) openRow--;
+        if (openRow != row) y = (openRow + 0.5f) * TILE_SIZE;
         spawnDrop(x, y, boss.lootItemId(), boss.lootCount());
-        spawnDrop(x, y, Lootable.ITEM_POTION, 3);
-        spawnDrop(x, y, Lootable.ITEM_WOODEN_ARROW, 10);
+        boss.dropBonusLoot(this, x, y);
         boss.deactivate();
         if (listener != null) listener.onBossDefeated(x, y);
     }
@@ -670,16 +714,14 @@ public final class World {
             damageOnContact(mob, player);
             activeMobs++;
         }
-        if (boss.isActive()) {
-            if (!time.phase().isNight() || player.isDead()) {
-                boss.startRetreat();
-            }
+        BossMob boss = activeBoss();
+        if (boss != null) {
+            if (boss.shouldRetreat(this, player)) boss.startRetreat();
             boss.update(this, player);
-            if (!boss.isRetreating()) {
-                damageOnContact(boss, player);
-                if (player.isDead()) {
-                    boss.startRetreat();
-                }
+            if (boss.isActive() && !boss.isRetreating() && boss.overlapsPlayer(player)) {
+                float kx = player.centerX() >= boss.centerX() ? 4.5f : -4.5f;
+                damagePlayer(player, boss.contactDamage(player), kx, -3.5f);
+                if (player.isDead()) boss.startRetreat();
             }
         }
         if (player.isDead()) {
@@ -721,8 +763,14 @@ public final class World {
         int playerRow = (int) (player.centerY() / TILE_SIZE);
         boolean inCave = playerRow > surfaceY(playerCol) + 10;
         int roll = nextInt(100);
+        byte biome = biomeAt(playerCol);
         byte mobId = inCave ? (roll < 55 ? TimePhase.MOB_CAVE_BAT : TimePhase.MOB_DARK_CASTER)
             : time.phase().selectSpawnMobId(roll);
+        boolean biomeSpawn = biome != BIOME_FOREST && roll < 65;
+        if (biomeSpawn) {
+            mobId = biome == BIOME_DESERT ? TimePhase.MOB_SAND_SLIME
+                : roll < 40 ? TimePhase.MOB_ICE_SLIME : TimePhase.MOB_SPIKED_ICE_SLIME;
+        }
         Mob candidate = null;
         for (int i = 0; i < MOB_POOL_SIZE; i++) {
             if (!mobPool[i].isActive() && mobPool[i].mobTypeId() == mobId) {
@@ -738,9 +786,9 @@ public final class World {
         int maxDist = inCave ? CAVE_SPAWN_MAX_TILES : SPAWN_MAX_TILES;
         int dist = minDist + nextInt(maxDist - minDist + 1);
         int col = playerCol + side * dist;
-        if (col < 2 || col >= WIDTH - 2) {
+        if (col < 2 || col >= WIDTH - 2 || (biomeSpawn && biomeAt(col) != biome)) {
             col = playerCol - side * dist;
-            if (col < 2 || col >= WIDTH - 2) {
+            if (col < 2 || col >= WIDTH - 2 || (biomeSpawn && biomeAt(col) != biome)) {
                 return;
             }
         }
@@ -847,11 +895,36 @@ public final class World {
     /** Trả phần tử sinh vật tại chỉ số index. */
     public Mob mobAt(int index) { return mobPool[index]; }
 
+    public byte biomeAt(int tileX) {
+        if (tileX < SNOW_END) return BIOME_SNOW;
+        return tileX >= DESERT_START ? BIOME_DESERT : BIOME_FOREST;
+    }
+
+    public byte biomeAtPlayer(Player player) { return biomeAt((int) (player.centerX() / TILE_SIZE)); }
+
+    public static String biomeLabel(byte biome) {
+        return switch (biome) {
+            case BIOME_SNOW -> "Tuyết";
+            case BIOME_DESERT -> "Sa mạc";
+            default -> "Rừng";
+        };
+    }
+
     /** Cho biết Boss còn hoạt động, kể cả khi rút lui. */
-    public boolean isBossActive() { return boss.isActive(); }
+    public boolean isBossActive() { return activeBoss() != null; }
 
     /** Trả Boss được quản lý riêng khỏi pool sinh vật. */
     public EyeOfCthulhuBoss boss() { return boss; }
+
+    public BossMob activeBoss() {
+        for (BossMob candidate : bosses) {
+            if (candidate.isActive()) return candidate;
+        }
+        return null;
+    }
+
+    public DeerclopsBoss deerclopsBoss() { return deerclopsBoss; }
+    public DesertScourgeBoss desertScourgeBoss() { return desertScourgeBoss; }
 
     /** Trả pool đạn của thế giới để bắn và vẽ. */
     public ProjectilePool projectiles() { return projectiles; }
@@ -922,7 +995,7 @@ public final class World {
         for (int i = 0; i < MOB_POOL_SIZE; i++) {
             mobPool[i].deactivate();
         }
-        boss.deactivate();
+        for (BossMob candidate : bosses) candidate.deactivate();
         projectiles.clear();
         activeChestIndex = -1;
         spawnTimer = 0;

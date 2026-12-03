@@ -67,8 +67,10 @@ public final class Player extends LivingEntity {
         boolean jumpEdge = jumpNow && !jumpHeldPrev;
         jumpHeldPrev = jumpNow;
         boolean hasCloud = inventory.hasAccessory(Lootable.ITEM_CLOUD_IN_BOTTLE);
-        if (!hasCloud) airJumpsLeft = 0;
-        else if (onGround || isHookLatched()) airJumpsLeft = 1;
+        boolean hasBlizzard = inventory.hasAccessory(Lootable.ITEM_BLIZZARD_IN_BOTTLE);
+        int airJumpCapacity = (hasCloud ? 1 : 0) + (hasBlizzard ? 1 : 0);
+        if (onGround || isHookLatched()) airJumpsLeft = airJumpCapacity;
+        else airJumpsLeft = Math.min(airJumpsLeft, airJumpCapacity);
         float jumpSpeed = inventory.hasAccessory(Lootable.ITEM_SHINY_RED_BALLOON) ? BALLOON_JUMP_SPEED : JUMP_SPEED;
         selectSlot(input.selectedSlot());
 
@@ -76,7 +78,7 @@ public final class Player extends LivingEntity {
         if (inKnockback() || isDead()) releaseHook();
         if (hookState == HOOK_FLYING) advanceHook(world);
         if (isHookLatched() && !world.isSolid(hookTileX, hookTileY)) releaseHook();
-        if (isHookLatched()) airJumpsLeft = hasCloud ? 1 : 0;
+        if (isHookLatched()) airJumpsLeft = airJumpCapacity;
         boolean jumpOffHook = isHookLatched() && jumpEdge;
         if (jumpOffHook) releaseHook();
         if (isHookLatched()) {
@@ -85,19 +87,21 @@ public final class Player extends LivingEntity {
             if (!inKnockback()) {
                 boolean left = input.down(KeyEvent.VK_A) || input.down(KeyEvent.VK_LEFT);
                 boolean right = input.down(KeyEvent.VK_D) || input.down(KeyEvent.VK_RIGHT);
-                float speed = inventory.hasAccessory(Lootable.ITEM_HERMES_BOOTS) ? BOOTS_SPEED : SPEED;
+                boolean hasBoots = inventory.hasAccessory(Lootable.ITEM_HERMES_BOOTS)
+                    || inventory.hasAccessory(Lootable.ITEM_FLURRY_BOOTS);
+                float speed = hasBoots ? BOOTS_SPEED : SPEED;
                 vx = ((right ? 1 : 0) - (left ? 1 : 0)) * speed;
                 if (vx != 0) facingRight = vx > 0;
             }
             if (jumpOffHook || (onGround && jumpNow)) {
                 vy = -jumpSpeed;
             } else if (!inKnockback() && !onGround && jumpEdge && airJumpsLeft > 0) {
-                vy = -DOUBLE_JUMP_SPEED;
+                vy = hasBlizzard ? -10.5f : -DOUBLE_JUMP_SPEED;
                 airJumpsLeft--;
                 world.notifyDoubleJump(this);
             }
             moveAndCollide(world, input.down(KeyEvent.VK_S) || input.down(KeyEvent.VK_DOWN));
-            if (onGround) airJumpsLeft = hasCloud ? 1 : 0;
+            if (onGround) airJumpsLeft = airJumpCapacity;
         }
         if (!inventory.hasAccessory(Lootable.ITEM_BAND_OF_REGEN) || isDead() || hp == MAX_HP) {
             regenTicks = 0;

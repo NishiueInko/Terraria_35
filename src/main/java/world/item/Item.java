@@ -3,6 +3,7 @@ package world.item;
 import client.AssetManager;
 import java.awt.image.BufferedImage;
 import world.Lootable;
+import world.World;
 import world.block.*;
 import world.entity.Projectile;
 import world.item.Accessory.AccessoryItem;
@@ -21,11 +22,15 @@ import world.item.Pickaxe.PickaxeItem;
 import world.item.Staff.StaffItem;
 import world.item.Sword.SwordItem;
 import world.wall.DirtWall;
+import world.wall.HardenedSandWall;
+import world.wall.IceWall;
+import world.wall.SandstoneWall;
+import world.wall.SnowWall;
 import world.wall.StoneWall;
 
 /** Đại diện Flyweight gốc cho vật phẩm, công cụ, vũ khí và vật liệu đặt lưới. */
 public abstract class Item implements Usable {
-    /** Bảng tra tĩnh theo chỉ số vật phẩm (0..59). */
+    /** Bảng tra tĩnh theo chỉ số vật phẩm. */
     private static final Item[] REGISTRY = {
         null,
         new PickaxeItem(),
@@ -86,7 +91,22 @@ public abstract class Item implements Usable {
         new AccessoryItem(Lootable.ITEM_CLOUD_IN_BOTTLE),
         new AccessoryItem(Lootable.ITEM_SHINY_RED_BALLOON),
         new AccessoryItem(Lootable.ITEM_BAND_OF_REGEN),
-        new GrapplingHookItem()
+        new GrapplingHookItem(),
+        new BlockItem(Lootable.ITEM_SNOW, SnowBlock.ID),
+        new BlockItem(Lootable.ITEM_ICE, IceBlock.ID),
+        new BlockItem(Lootable.ITEM_SAND, SandBlock.ID),
+        new BlockItem(Lootable.ITEM_HARDENED_SAND, HardenedSandBlock.ID),
+        new BlockItem(Lootable.ITEM_SANDSTONE, SandstoneBlock.ID),
+        new BlockItem(Lootable.ITEM_CACTUS, CactusBlock.ID),
+        new WallItem(Lootable.ITEM_SNOW_WALL, SnowWall.ID),
+        new WallItem(Lootable.ITEM_ICE_WALL, IceWall.ID),
+        new WallItem(Lootable.ITEM_HARDENED_SAND_WALL, HardenedSandWall.ID),
+        new WallItem(Lootable.ITEM_SANDSTONE_WALL, SandstoneWall.ID),
+        new BossSummonItem(Lootable.ITEM_DEER_THING, World.BOSS_DEERCLOPS),
+        new BossSummonItem(Lootable.ITEM_DESERT_MEDALLION, World.BOSS_DESERT_SCOURGE),
+        new AccessoryItem(Lootable.ITEM_FLURRY_BOOTS),
+        new AccessoryItem(Lootable.ITEM_BLIZZARD_IN_BOTTLE),
+        new MaterialItem(Lootable.ITEM_FORBIDDEN_FRAGMENT)
     };
 
     private final byte id;

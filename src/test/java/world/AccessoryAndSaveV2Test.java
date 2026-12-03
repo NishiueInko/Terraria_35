@@ -24,7 +24,7 @@ public final class AccessoryAndSaveV2Test {
         assert Item.getById(Lootable.ITEM_SHINY_RED_BALLOON) instanceof AccessoryItem;
         assert Item.getById(Lootable.ITEM_BAND_OF_REGEN) instanceof AccessoryItem;
         assert Item.getById(Lootable.ITEM_GRAPPLING_HOOK).maxStack() == 1;
-        assert Recipe.count() == 42;
+        assert Recipe.count() == 48;
 
         // Shift-click equips accessories into first free slot and blocks duplicates
         player.setBagSlot(4, Lootable.ITEM_HERMES_BOOTS, 1);

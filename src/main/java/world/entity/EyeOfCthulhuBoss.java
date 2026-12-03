@@ -4,7 +4,7 @@ import world.World;
 import world.time.TimePhase;
 
 /** Boss bay xuyên khối với hai pha chiến đấu, được tái sử dụng khi triệu hồi. */
-public final class EyeOfCthulhuBoss extends Mob {
+public final class EyeOfCthulhuBoss extends BossMob {
     /** Máu tối đa sau mỗi lần triệu hồi. */
     public static final int MAX_HP = 1000;
 
@@ -12,7 +12,6 @@ public final class EyeOfCthulhuBoss extends Mob {
     int stateTicks;
     float dashVx, dashVy;
     private int dashesLeft;
-    private boolean retreating;
 
     /** Khởi tạo Boss tại trạng thái chưa được triệu hồi. */
     public EyeOfCthulhuBoss() {
@@ -23,7 +22,6 @@ public final class EyeOfCthulhuBoss extends Mob {
     @Override
     public void spawnAt(float px, float py) {
         super.spawnAt(px, py);
-        retreating = false;
         setState(0);
     }
 
@@ -48,19 +46,25 @@ public final class EyeOfCthulhuBoss extends Mob {
     @Override
     protected void move(World world) {
         moveFlying(world, true);
-        if (retreating && y <= 4f) {
+        if (isRetreating() && y <= 4f) {
             deactivate();
         }
     }
 
-    /** Pha hai bắt đầu từ nửa máu trở xuống. */
-    public boolean isPhase2() { return hp <= MAX_HP / 2; }
+    @Override
+    public void summonAt(World world, Player player) {
+        spawnAt(player.centerX() - width * 0.5f, Math.max(32f, player.y() - 12f * World.TILE_SIZE));
+    }
 
-    /** Cho biết Boss đang rời trận. */
-    public boolean isRetreating() { return retreating; }
+    @Override public boolean requiresNight() { return true; }
+    @Override public String bossName() { return "Eye of Cthulhu"; }
+    @Override public byte bossTypeId() { return World.BOSS_EYE; }
 
-    /** Bỏ giao chiến và bay lên cho đến khi rời bản đồ. */
-    public void startRetreat() { retreating = true; }
+    @Override
+    public void dropBonusLoot(World world, float x, float y) {
+        world.spawnDrop(x, y, ITEM_POTION, 3);
+        world.spawnDrop(x, y, ITEM_WOODEN_ARROW, 10);
+    }
 
     /** Chọn khung 0–2 ở pha một hoặc 3–5 ở pha hai. */
     public int bossFrame() { return (isPhase2() ? 3 : 0) + stateTicks / 8 % 3; }
