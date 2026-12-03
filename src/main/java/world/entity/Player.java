@@ -19,6 +19,12 @@ public final class Player extends LivingEntity {
     private static final int WIDTH = 24, HEIGHT = 44;
     /** Vận tốc đi và lực nhảy ban đầu tính theo pixel mỗi tick. */
     private static final float SPEED = 4f, JUMP_SPEED = 10.5f;
+    private static final float BOOTS_SPEED = 5.6f, BALLOON_JUMP_SPEED = 12.6f, DOUBLE_JUMP_SPEED = 9.5f;
+    private static final int REGEN_INTERVAL = 90;
+    private static final float HOOK_SPEED = 16f, HOOK_PULL_SPEED = 11f, HOOK_STEP = 4f;
+    private static final float HOOK_MAX_RANGE = 11f * World.TILE_SIZE, HOOK_STOP_DISTANCE = 12f;
+    public static final int HOOK_NONE = 0, HOOK_FLYING = 1, HOOK_LATCHED = 2;
+
     /** Số tick hiển thị mỗi hình vung tay và tổng chu kỳ 4 hình. */
     private static final int SWING_FRAME_TICKS = 3, SWING_TICKS = 4 * SWING_FRAME_TICKS;
 
@@ -26,7 +32,10 @@ public final class Player extends LivingEntity {
     private int selectedSlot, walkTicks, swingTicks, useCooldown;
     private int mana = MAX_MANA, manaRegenDelay, manaRegenTick;
     private float aimX, aimY;
-    private boolean hasAim;
+    private boolean hasAim, jumpHeldPrev;
+    private int airJumpsLeft, regenTicks;
+    private int hookState, hookAngleIdx, hookTileX, hookTileY;
+    private float hookX, hookY, hookStepX, hookStepY, hookDistance;
 
     /** Đặt chân trên mặt cỏ cột trung tâm và cấp sẵn Cuốc, Búa, Kiếm, Rìu ở 4 ô đầu. */
     public Player(World world) {
@@ -54,21 +63,48 @@ public final class Player extends LivingEntity {
         if (useCooldown > 0) {
             useCooldown--;
         }
-        if (!inKnockback()) {
-            boolean left = input.down(KeyEvent.VK_A) || input.down(KeyEvent.VK_LEFT);
-            boolean right = input.down(KeyEvent.VK_D) || input.down(KeyEvent.VK_RIGHT);
-            vx = ((right ? 1 : 0) - (left ? 1 : 0)) * SPEED;
-            if (vx != 0) {
-                facingRight = vx > 0;
-            }
-        }
-        if (onGround && (input.down(KeyEvent.VK_SPACE) || input.down(KeyEvent.VK_W)
-            || input.down(KeyEvent.VK_UP))) {
-            vy = -JUMP_SPEED;
-        }
+        boolean jumpNow = input.down(KeyEvent.VK_SPACE) || input.down(KeyEvent.VK_W) || input.down(KeyEvent.VK_UP);
+        boolean jumpEdge = jumpNow && !jumpHeldPrev;
+        jumpHeldPrev = jumpNow;
+        boolean hasCloud = inventory.hasAccessory(Lootable.ITEM_CLOUD_IN_BOTTLE);
+        if (!hasCloud) airJumpsLeft = 0;
+        else if (onGround || isHookLatched()) airJumpsLeft = 1;
+        float jumpSpeed = inventory.hasAccessory(Lootable.ITEM_SHINY_RED_BALLOON) ? BALLOON_JUMP_SPEED : JUMP_SPEED;
         selectSlot(input.selectedSlot());
-        boolean dropThrough = input.down(KeyEvent.VK_S) || input.down(KeyEvent.VK_DOWN);
-        moveAndCollide(world, dropThrough);
+
+        if (input.consumeHookPress()) shootHook(world);
+        if (inKnockback() || isDead()) releaseHook();
+        if (hookState == HOOK_FLYING) advanceHook(world);
+        if (isHookLatched() && !world.isSolid(hookTileX, hookTileY)) releaseHook();
+        if (isHookLatched()) airJumpsLeft = hasCloud ? 1 : 0;
+        boolean jumpOffHook = isHookLatched() && jumpEdge;
+        if (jumpOffHook) releaseHook();
+        if (isHookLatched()) {
+            pullTowardHook(world);
+        } else {
+            if (!inKnockback()) {
+                boolean left = input.down(KeyEvent.VK_A) || input.down(KeyEvent.VK_LEFT);
+                boolean right = input.down(KeyEvent.VK_D) || input.down(KeyEvent.VK_RIGHT);
+                float speed = inventory.hasAccessory(Lootable.ITEM_HERMES_BOOTS) ? BOOTS_SPEED : SPEED;
+                vx = ((right ? 1 : 0) - (left ? 1 : 0)) * speed;
+                if (vx != 0) facingRight = vx > 0;
+            }
+            if (jumpOffHook || (onGround && jumpNow)) {
+                vy = -jumpSpeed;
+            } else if (!inKnockback() && !onGround && jumpEdge && airJumpsLeft > 0) {
+                vy = -DOUBLE_JUMP_SPEED;
+                airJumpsLeft--;
+                world.notifyDoubleJump(this);
+            }
+            moveAndCollide(world, input.down(KeyEvent.VK_S) || input.down(KeyEvent.VK_DOWN));
+            if (onGround) airJumpsLeft = hasCloud ? 1 : 0;
+        }
+        if (!inventory.hasAccessory(Lootable.ITEM_BAND_OF_REGEN) || isDead() || hp == MAX_HP) {
+            regenTicks = 0;
+        } else if (++regenTicks >= REGEN_INTERVAL) {
+            regenTicks = 0;
+            if (heal(1)) world.notifyPlayerHealed(this, 1);
+        }
         if (manaRegenDelay > 0) {
             manaRegenDelay--;
         } else if (mana < MAX_MANA && ++manaRegenTick >= (vx == 0 ? 4 : 8)) {
@@ -81,9 +117,83 @@ public final class Player extends LivingEntity {
         }
     }
 
+    public boolean hasGrapplingHook() {
+        return countItem(Lootable.ITEM_GRAPPLING_HOOK) > 0
+            || inventory.cursorItemId() == Lootable.ITEM_GRAPPLING_HOOK;
+    }
+
+    public boolean shootHook(World world) {
+        if (isDead() || inKnockback() || !hasGrapplingHook()) return false;
+        float dx = aimX() - centerX(), dy = aimY() - centerY();
+        float distance = (float) Math.hypot(dx, dy);
+        if (!(distance > 0f) || !Float.isFinite(distance)) return false;
+        hookX = centerX();
+        hookY = centerY();
+        hookStepX = dx / distance * HOOK_STEP;
+        hookStepY = dy / distance * HOOK_STEP;
+        hookDistance = 0f;
+        hookAngleIdx = (int) Math.round(Math.atan2(dy, dx) * (8 / Math.PI)) & 15;
+        hookState = HOOK_FLYING;
+        world.notifyHookShot(this);
+        return true;
+    }
+
+    public void releaseHook() { hookState = HOOK_NONE; }
+    public boolean isHookActive() { return hookState != HOOK_NONE; }
+    public boolean isHookLatched() { return hookState == HOOK_LATCHED; }
+    public float hookX() { return hookX; }
+    public float hookY() { return hookY; }
+    public int hookAngleIndex() { return hookAngleIdx; }
+
+    private void advanceHook(World world) {
+        for (float step = 0; step < HOOK_SPEED; step += HOOK_STEP) {
+            hookX += hookStepX;
+            hookY += hookStepY;
+            hookDistance += HOOK_STEP;
+            int tx = (int) Math.floor(hookX / World.TILE_SIZE);
+            int ty = (int) Math.floor(hookY / World.TILE_SIZE);
+            if (hookDistance > HOOK_MAX_RANGE || !world.contains(tx, ty)) {
+                releaseHook();
+                return;
+            }
+            if (world.isSolid(tx, ty)) {
+                hookState = HOOK_LATCHED;
+                hookTileX = tx;
+                hookTileY = ty;
+                world.notifyHookLatch(hookX, hookY);
+                return;
+            }
+        }
+    }
+
+    private void pullTowardHook(World world) {
+        float dx = hookX - centerX(), dy = hookY - centerY();
+        float distance = (float) Math.hypot(dx, dy);
+        if (distance <= HOOK_STOP_DISTANCE) {
+            vx = vy = 0f;
+            return;
+        }
+        vx = dx / distance * HOOK_PULL_SPEED;
+        vy = dy / distance * HOOK_PULL_SPEED;
+        moveAndCollide(world, false, true);
+        vx = vy = 0f;
+    }
+
+    private void resetMobility() {
+        releaseHook();
+        airJumpsLeft = regenTicks = 0;
+        jumpHeldPrev = false;
+    }
+
+    @Override
+    protected void onDamaged(int amount) {
+        releaseHook();
+    }
+
     /** Hồi sinh đầy máu và Mana tại điểm xuất phát, miễn thương 60 tick và trả đồ đang cầm. */
     public void respawn(World world) {
         restoreFullState(spawnX(), spawnY(world));
+        resetMobility();
         onGround = true;
         hurtTicks = 60;
         useCooldown = 0;
@@ -96,11 +206,18 @@ public final class Player extends LivingEntity {
 
     /** Đặt lại nhân vật mới hoàn toàn với 4 công cụ khởi đầu tại điểm xuất phát. */
     public void resetNewPlayer(World world) {
+        inventory.clearCursor();
         inventory.bag().clear();
         for (int i = 0; i < Inventory.ARMOR_SIZE; i++) {
             inventory.setArmorSlot(i, Lootable.ITEM_NONE);
         }
+        for (int i = 0; i < Inventory.ACCESSORY_SIZE; i++) {
+            inventory.setAccessorySlot(i, Lootable.ITEM_NONE);
+        }
         respawn(world);
+        walkTicks = 0;
+        hasAim = false;
+        facingRight = true;
         setHotbarSlot(0, Lootable.ITEM_PICKAXE, 1);
         setHotbarSlot(1, Lootable.ITEM_HAMMER, 1);
         setHotbarSlot(2, Lootable.ITEM_SWORD, 1);
@@ -113,6 +230,7 @@ public final class Player extends LivingEntity {
         float clampedX = Math.max(0f, Math.min(World.PIXEL_WIDTH - WIDTH, savedX));
         float clampedY = Math.max(0f, Math.min(World.PIXEL_HEIGHT - HEIGHT, savedY));
         restoreFullState(clampedX, clampedY);
+        resetMobility();
         hp = Math.max(1, Math.min(MAX_HP, savedHp));
         mana = Math.max(0, Math.min(MAX_MANA, savedMana));
         manaRegenDelay = 0;

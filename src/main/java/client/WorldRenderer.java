@@ -48,22 +48,27 @@ public final class WorldRenderer {
     private static final Font TITLE_FONT = new Font(Font.MONOSPACED, Font.BOLD, 28);
     /** Nhãn cố định cho các ô, các thanh chỉ số và bảng chế tạo (Zero-GC). */
     private static final String[] LABELS = {"1", "2", "3", "4", "5", "6", "7", "8", "9"};
+    private static final String[] ACCESSORY_LABELS = {"PK1", "PK2", "PK3"};
     private static final String[] ARMOR_LABELS = {"Đầu", "Thân", "Chân"};
     private static final String[] MENU_LABELS = {"Tiếp tục", "Thế giới mới", "Thoát"};
     private static final String[] PAUSE_LABELS = {"Tiếp tục", "Lưu game", "Về Menu"};
+    private static final String[] VOLUME_LABELS = {"Nhạc", "SFX"};
     private static final String PAUSE_TITLE = "TẠM DỪNG";
     private static final String SAVED_NOTICE = "Đã lưu!";
     private static final String HP_LABEL = "HP";
-    private static final String UI_HINT = "[E] Túi  [C] Chế tạo  [M] Bản đồ";
-    /** Tọa độ nút Main Menu và Pause Menu căn giữa cửa sổ 1280×720. */
+    private static final String UI_HINT = "[E] Túi  [C] Chế tạo  [M] Bản đồ  [F] Móc neo";
+    /** Tọa độ nút Main Menu, Pause Menu và hai thanh âm lượng căn giữa cửa sổ 1280×720. */
     private static final int BTN_X = 510, BTN_W = 260, BTN_H = 48, BTN_STEP = 64;
     private static final int MENU_Y = 340, PAUSE_Y = 280;
+    private static final int SLIDER_Y = PAUSE_Y + PAUSE_LABELS.length * BTN_STEP + 18, SLIDER_STEP = 40;
+    private static final int TRACK_X = BTN_X + 54, TRACK_W = 160, TRACK_H = 12;
     private static final String CRAFT_TITLE = "Chế tạo [C]";
     private static final String CHEST_TITLE = "Rương [ESC]";
     private static final String CRAFT_ARROW = "<-";
     /** Tọa độ chung cho ô Hotbar, túi đồ, giáp và rương. */
     private static final int BAG_X = 14, HOTBAR_Y = 14, BAG_Y = 92, ARMOR_X = 474;
     private static final int SLOT_SIZE = 44, SLOT_STEP = 50, BAG_W = 444, BAG_H = 144;
+    private static final int ACCESSORY_X = 484, ACCESSORY_Y = 248;
     private static final int CHEST_Y = 248, CHEST_HEADER_H = 28, CHEST_W = 464, CHEST_H = 78;
     /** Bảng chế tạo dịch sang phải khi mở túi, mỗi lượt hiển thị 10 hàng. */
     private static final int CRAFT_X = 14, CRAFT_BAG_X = 540, CRAFT_Y = 92, CRAFT_COLS = 2, CRAFT_COL_W = 256;
@@ -95,11 +100,24 @@ public final class WorldRenderer {
     public void render(Graphics2D g, World world, Player player, Camera camera,
             int targetX, int targetY, boolean showTarget, boolean inventoryOpen, boolean craftOpen,
             int craftScroll, int activeChestIndex, int mouseX, int mouseY, Minimap minimap, boolean mapOpen) {
+        render(g, world, player, camera, targetX, targetY, showTarget, inventoryOpen, craftOpen,
+            craftScroll, activeChestIndex, mouseX, mouseY, minimap, mapOpen, null);
+    }
+
+    public void render(Graphics2D g, World world, Player player, Camera camera,
+            int targetX, int targetY, boolean showTarget, boolean inventoryOpen, boolean craftOpen,
+            int craftScroll, int activeChestIndex, int mouseX, int mouseY, Minimap minimap, boolean mapOpen,
+            VisualEffects effects) {
         g.setRenderingHint(RenderingHints.KEY_INTERPOLATION, RenderingHints.VALUE_INTERPOLATION_NEAREST_NEIGHBOR);
         int camX = (int) camera.x();
         int camY = (int) camera.y();
         drawBackground(g, world, camX);
         drawTiles(g, world, camX, camY);
+        int crackStage = world.miningCrackStage();
+        if (crackStage >= 0) {
+            g.drawImage(assets.tileCrack(crackStage), world.miningTileX() * World.TILE_SIZE - camX,
+                world.miningTileY() * World.TILE_SIZE - camY, null);
+        }
         drawDrops(g, world, camX, camY);
         drawMobs(g, world, camX, camY);
         EyeOfCthulhuBoss boss = world.boss();
@@ -107,11 +125,14 @@ public final class WorldRenderer {
             drawBoss(g, boss, camX, camY);
         }
         drawProjectiles(g, world.projectiles(), camX, camY);
+        if (player.isHookActive()) drawHook(g, player, camX, camY);
         drawPlayer(g, player, camX, camY);
         if (showTarget && world.contains(targetX, targetY)) {
             g.drawImage(assets.target(), targetX * World.TILE_SIZE - camX, targetY * World.TILE_SIZE - camY, null);
         }
+        if (effects != null) effects.renderParticles(g, camX, camY);
         drawLighting(g, world, camX, camY);
+        if (effects != null) effects.renderDamageNumbers(g, assets, camX, camY);
         drawHud(g, world, player);
         if (minimap != null) {
             minimap.drawCorner(g, world, player, assets.minimapFrame(), width);
@@ -154,8 +175,14 @@ public final class WorldRenderer {
         }
     }
 
-    /** Vẽ lớp phủ Pause Menu đè lên khung hình đang tạm dừng (Zero-GC). */
+    /** Vẽ lớp phủ Pause Menu đè lên khung hình đang tạm dừng (giữ tương thích cho bài test cũ). */
     public void renderPause(Graphics2D g, int mouseX, int mouseY, int saveNoticeTicks) {
+        renderPause(g, mouseX, mouseY, saveNoticeTicks, 1f, 1f);
+    }
+
+    /** Vẽ lớp phủ Pause Menu cùng thanh chỉnh âm lượng Music và SFX (Zero-GC). */
+    public void renderPause(Graphics2D g, int mouseX, int mouseY, int saveNoticeTicks,
+            float musicVolume, float sfxVolume) {
         g.setColor(OVERLAY_BG);
         g.fillRect(0, 0, width, height);
         g.setFont(TITLE_FONT);
@@ -165,11 +192,54 @@ public final class WorldRenderer {
         for (int i = 0; i < PAUSE_LABELS.length; i++) {
             drawMenuButton(g, BTN_X, PAUSE_Y + i * BTN_STEP, PAUSE_LABELS[i], true, i == hovered);
         }
+        int hoveredSlider = pauseSliderAt(mouseX, mouseY);
+        drawVolumeSlider(g, 0, musicVolume, hoveredSlider == 0);
+        drawVolumeSlider(g, 1, sfxVolume, hoveredSlider == 1);
         if (saveNoticeTicks > 0) {
             g.setFont(MENU_FONT);
             g.setColor(SELECTED);
-            g.drawString(SAVED_NOTICE, BTN_X + 92, PAUSE_Y + PAUSE_LABELS.length * BTN_STEP + 24);
+            g.drawString(SAVED_NOTICE, BTN_X + 92, SLIDER_Y + VOLUME_LABELS.length * SLIDER_STEP + 18);
         }
+    }
+
+    /** Trả chỉ số thanh âm lượng Pause Menu (0=Nhạc, 1=SFX) hoặc -1. */
+    public static int pauseSliderAt(int mx, int my) {
+        if (mx < TRACK_X - 8 || mx > TRACK_X + TRACK_W + 8) {
+            return -1;
+        }
+        for (int i = 0; i < VOLUME_LABELS.length; i++) {
+            int y = SLIDER_Y + i * SLIDER_STEP;
+            if (my >= y - 10 && my <= y + TRACK_H + 10) {
+                return i;
+            }
+        }
+        return -1;
+    }
+
+    /** Đổi hoành độ chuột trên thanh trượt sang giá trị âm lượng 0..1. */
+    public static float pauseSliderValue(int mx) {
+        return Math.max(0f, Math.min(1f, (mx - TRACK_X) / (float) TRACK_W));
+    }
+
+    private void drawVolumeSlider(Graphics2D g, int index, float volume, boolean hovered) {
+        int y = SLIDER_Y + index * SLIDER_STEP;
+        float clamped = Math.max(0f, Math.min(1f, volume));
+        int fillW = Math.round(clamped * TRACK_W);
+        int pct = Math.round(clamped * 100);
+        g.setFont(HUD_FONT);
+        g.setColor(hovered ? SELECTED : TEXT);
+        g.drawString(VOLUME_LABELS[index], BTN_X, y + 10);
+        g.setColor(CRAFT_DIM);
+        g.fillRect(TRACK_X, y, TRACK_W, TRACK_H);
+        g.setColor(index == 0 ? MP_FILL : SELECTED);
+        g.fillRect(TRACK_X, y, fillW, TRACK_H);
+        g.setColor(hovered ? SELECTED : BORDER);
+        g.drawRect(TRACK_X, y, TRACK_W - 1, TRACK_H - 1);
+        g.setColor(hovered ? SELECTED : TEXT);
+        g.fillRect(TRACK_X + fillW - 4, y - 3, 8, TRACK_H + 6);
+        g.setColor(TEXT);
+        g.drawString(assets.numberText(pct), TRACK_X + TRACK_W + 10, y + 10);
+        g.drawString("%", TRACK_X + TRACK_W + 34, y + 10);
     }
 
     /** Trả chỉ số nút Main Menu (0=Tiếp tục, 1=Thế giới mới, 2=Thoát) hoặc -1. */
@@ -246,7 +316,8 @@ public final class WorldRenderer {
         }
         return contains(mx, my, BAG_X, HOTBAR_Y, BAG_W, SLOT_SIZE)
             || (inventoryOpen && (contains(mx, my, BAG_X, BAG_Y, BAG_W, BAG_H)
-                || contains(mx, my, ARMOR_X, BAG_Y, SLOT_SIZE, BAG_H)))
+                || contains(mx, my, ARMOR_X, BAG_Y, SLOT_SIZE, BAG_H)
+                || contains(mx, my, ACCESSORY_X, ACCESSORY_Y, SLOT_SIZE, BAG_H)))
             || (activeChestIndex >= 0 && contains(mx, my, BAG_X, CHEST_Y, CHEST_W, CHEST_H));
     }
 
@@ -262,6 +333,10 @@ public final class WorldRenderer {
     /** Trả chỉ số ô giáp 0..2 hoặc -1 ở ngoài ô. */
     public static int armorSlotAt(int mx, int my) {
         return gridSlotAt(mx - ARMOR_X, my - BAG_Y, 1, Inventory.ARMOR_SIZE);
+    }
+
+    public static int accessorySlotAt(int mx, int my) {
+        return gridSlotAt(mx - ACCESSORY_X, my - ACCESSORY_Y, 1, Inventory.ACCESSORY_SIZE);
     }
 
     /** Trả chỉ số ô rương 0..8 hoặc -1 ở ngoài ô. */
@@ -423,6 +498,21 @@ public final class WorldRenderer {
     }
 
     /** Vẽ sprite người chơi căn theo đáy hitbox và nhấp nháy nhẹ khi miễn thương. */
+    private void drawHook(Graphics2D g, Player player, int camX, int camY) {
+        float x = player.centerX(), y = player.centerY();
+        float dx = player.hookX() - x, dy = player.hookY() - y;
+        float distance = (float) Math.hypot(dx, dy);
+        BufferedImage chain = assets.hookChain();
+        for (float step = 14f; step < distance; step += 14f) {
+            float progress = step / distance;
+            g.drawImage(chain, (int) (x + dx * progress) - camX - chain.getWidth() / 2,
+                (int) (y + dy * progress) - camY - chain.getHeight() / 2, null);
+        }
+        BufferedImage hook = assets.hookSprite(player.hookAngleIndex());
+        g.drawImage(hook, (int) player.hookX() - camX - hook.getWidth() / 2,
+            (int) player.hookY() - camY - hook.getHeight() / 2, null);
+    }
+
     private void drawPlayer(Graphics2D g, Player player, int camX, int camY) {
         if (player.hurtTicks() > 0 && (player.hurtTicks() & 3) >= 2) {
             return;
@@ -489,7 +579,7 @@ public final class WorldRenderer {
         g.drawString(assets.numberText(boss.maxHp()), 690, 680);
     }
 
-    /** Vẽ ba hàng túi phụ và ba khe giáp theo thứ tự đầu, thân, chân. */
+    /** Vẽ túi phụ, giáp và phụ kiện. */
     private void drawInventoryAndArmor(Graphics2D g, Inventory inventory, int mouseX, int mouseY) {
         int hovered = bagSlotAt(mouseX, mouseY);
         for (int i = Inventory.HOTBAR_SIZE; i < Inventory.BAG_SIZE; i++) {
@@ -506,6 +596,17 @@ public final class WorldRenderer {
                 g.setFont(HUD_FONT);
                 g.setColor(TEXT);
                 g.drawString(ARMOR_LABELS[i], ARMOR_X + 8, y + 26);
+            }
+        }
+        int accessoryHovered = accessorySlotAt(mouseX, mouseY);
+        for (int i = 0; i < Inventory.ACCESSORY_SIZE; i++) {
+            int y = ACCESSORY_Y + i * SLOT_STEP;
+            byte id = inventory.accessoryItemId(i);
+            drawSlot(g, ACCESSORY_X, y, id, 1, i == accessoryHovered);
+            if (id == Lootable.ITEM_NONE) {
+                g.setFont(HUD_FONT);
+                g.setColor(TEXT);
+                g.drawString(ACCESSORY_LABELS[i], ACCESSORY_X + 8, y + 26);
             }
         }
     }

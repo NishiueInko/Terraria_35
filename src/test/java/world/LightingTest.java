@@ -76,6 +76,28 @@ public final class LightingTest {
         assert world.mineBlock(caveX, caveY, 10);
         world.lightMap().updateIfNeeded(world);
         assert world.lightLevel(caveX, caveY) == 0 : "Ánh sáng hang phải trở về 0 sau khi gỡ đuốc";
+
+        // 8. Có đuốc trong túi (kể cả không cầm trên tay) -> phát sáng quanh người chơi; bỏ hết đuốc -> tối lại.
+        player.setBagSlot(10, Lootable.ITEM_TORCH, 5);
+        player.selectSlot(1);
+        try {
+            var fx = world.entity.Entity.class.getDeclaredField("x");
+            var fy = world.entity.Entity.class.getDeclaredField("y");
+            fx.setAccessible(true);
+            fy.setAccessible(true);
+            fx.setFloat(player, caveX * World.TILE_SIZE);
+            fy.setFloat(player, caveY * World.TILE_SIZE);
+        } catch (ReflectiveOperationException e) {
+            throw new AssertionError(e);
+        }
+        world.updateWorld(player);
+        int px = (int) (player.centerX() / World.TILE_SIZE);
+        int py = (int) (player.centerY() / World.TILE_SIZE);
+        assert world.lightLevel(px, py) == LightMap.MAX_LIGHT : "Có đuốc trong túi phải sáng 15 tại vị trí người chơi";
+        assert world.lightLevel(caveX + 1, caveY) >= 13 : "Ô thoáng cạnh người chơi có đuốc phải được chiếu sáng";
+        player.setBagSlot(10, Lootable.ITEM_NONE, 0);
+        world.updateWorld(player);
+        assert world.lightLevel(caveX, caveY) == 0 : "Không còn đuốc trong người phải tắt sáng";
         System.out.println("LightingTest PASS");
     }
 

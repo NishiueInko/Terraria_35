@@ -49,7 +49,7 @@ public final class Projectile {
         float kx = vx < 0 ? -knockback : knockback;
         if (!fromPlayer) {
             if (player.overlapsBox(x, y, width, height)) {
-                player.takeDamage(damage, kx, -3f);
+                world.damagePlayer(player, damage, kx, -3f);
                 lifeTicks = 0;
             }
             return;

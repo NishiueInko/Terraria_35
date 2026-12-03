@@ -12,7 +12,7 @@ public abstract class Mob extends LivingEntity implements Lootable {
     private final float moveSpeed, jumpSpeed, detectRange;
     private final int contactDamage;
     private boolean active;
-    private int aggroTicks, aiTimer, aiDir, animTicks;
+    private int aggroTicks, aiTimer, aiDir, animTicks, offscreenTicks;
 
     /** Khởi tạo khung sinh vật ở trạng thái ngủ trong pool. */
     protected Mob(int width, int height, int maxHp, float moveSpeed, float jumpSpeed,
@@ -32,6 +32,7 @@ public abstract class Mob extends LivingEntity implements Lootable {
         aiTimer = 0;
         aiDir = 0;
         animTicks = 0;
+        offscreenTicks = 0;
         active = true;
     }
 
@@ -39,6 +40,13 @@ public abstract class Mob extends LivingEntity implements Lootable {
     public final void deactivate() {
         active = false;
         aggroTicks = 0;
+        offscreenTicks = 0;
+    }
+
+    /** Đếm số tick ngoài vùng hoạt động quanh người chơi; trả true khi quá ngưỡng thu hồi. */
+    public final boolean tickOffscreen(boolean offscreen, int limit) {
+        offscreenTicks = offscreen ? offscreenTicks + 1 : 0;
+        return offscreenTicks >= limit;
     }
 
     /** Kích hoạt trạng thái bị khiêu khích khi sinh vật trúng đòn. */

@@ -9,14 +9,14 @@ Terraria 35 là game 2D chơi đơn bằng Java mang vòng lặp sinh tồn và 
 | Vị trí | Trách nhiệm |
 | --- | --- |
 | `core/{Main,GameEngine}.java` | Cửa sổ Swing, Canvas AWT, ba bộ đệm, vòng lặp 60 UPS/60 FPS, ngắm bắn 360°, điều phối đa hình `Item.use(...)`, `Interactable.interact(...)`, kéo/thả Túi–Giáp–Rương và cuộn bảng Crafting. |
-| `world/{World,WorldGenerator,LightMap,ItemContainer,Inventory,ChestStorage,Lootable}.java` | Lưới khối & tường `400 × 150`, sinh hang động/quặng/đá quý/cây, ánh sáng BFS Zero-GC, kho đồ `ItemContainer` dùng chung cho `Inventory` (36 ô + 3 ô Giáp + con trỏ) và `ChestStorage[16]`, Object Pool `DroppedItem[128]`, `Mob[48]`, `ProjectilePool[128]`, Boss `EyeOfCthulhuBoss` và bảng mã `Lootable`. |
+| `world/{World,WorldGenerator,SaveManager,LightMap,ItemContainer,Inventory,ChestStorage,Lootable}.java` | Lưới khối & tường `400 × 150`, sinh địa hình/hang động/quặng/đá quý/cây theo hạt giống (`rngSeed`), lưu/tải nhị phân nén GZIP (`saves/world.dat`, `saves/player.dat`), Fog of War, ánh sáng BFS Zero-GC, kho đồ `ItemContainer` dùng chung cho `Inventory` (36 ô + 3 ô Giáp + con trỏ) và `ChestStorage[16]`, Object Pool `DroppedItem[128]`, `Mob[48]`, `ProjectilePool[128]`, Boss `EyeOfCthulhuBoss` và bảng mã `Lootable`. |
 | `world/time/{TimePhase,DayPhase,NightPhase,WorldTime}.java` | Bộ đếm chu kỳ Ngày/Đêm `7.200` tick và hai pha thời gian đa hình. |
 | `world/block/{Block,ToolType,Interactable,AirBlock,GrassBlock,DirtBlock,StoneBlock,WorkbenchBlock,StoneBrickBlock,OreBlock,WoodBlock,TreeTrunkBlock,TorchBlock,PlatformBlock,DoorBlock,DoorClosedBlock,DoorOpenBlock,ChestBlock}.java` | Hệ thống Flyweight `Block` (`0..18`) đa hình độ mờ, phát sáng, loại công cụ, biến thể vẽ và giao diện `Interactable`. |
 | `world/wall/{Wall,AirWall,DirtWall,StoneWall}.java` | Lớp trừu tượng `Wall implements Lootable` và ba Flyweight tường nền (`0..2`). |
 | `world/item/{Usable,Item,ToolItem,WeaponItem,PlaceableItem,BlockItem,WallItem}` + `Pickaxe/`, `Hammer/`, `Axe/`, `Sword/`, `Bow/`, `Staff/`, `Armor/`, `Consumable/`, `NormalItem/` | Hệ thống Flyweight `Item` (`1..54`) cho Cuốc/Kiếm/Cung/Trượng phép đa bậc, Búa, Rìu, 4 bộ Giáp, vật triệu hồi Boss, khối/tường đặt lưới, vật phẩm tiêu hao và nguyên liệu. |
 | `world/crafting/{Craftable,Recipe,HandRecipe,StationRecipe}.java` | 37 công thức chế tạo bằng tay và tại `WorkbenchBlock`. |
 | `world/entity/{Entity,Damageable,LivingEntity,Player,DroppedItem,Projectile,ProjectilePool,MobBehavior,PassiveBehavior,NeutralBehavior,HostileBehavior,FlyingChaseBehavior,RangedCasterBehavior,EyeOfCthulhuBehavior,Mob,BunnyMob,SlimeMob,ZombieMob,WolfMob,DemonEyeMob,CaveBatMob,DarkCasterMob,EyeOfCthulhuBoss}.java` | Hitbox, va chạm rắn & sàn 1 chiều, di chuyển bay/xuyên khối, chiến đấu & phòng thủ, Mana, đạn Zero-GC, vật phẩm rơi, 7 loài Mob và Boss Eye of Cthulhu 2 pha. |
-| `client/{AssetManager,AudioManager,Camera,InputHandler,WorldRenderer}.java` | Nạp sprite thực tế từ `CalamityTexturePack/Content/Images/` (khối, vật phẩm, 16 góc mũi tên, 6 khung Boss, `Mana.png`), bảng ánh sáng & chuỗi số `"0".."1200"` Zero-GC, nhạc nền, camera, nhập liệu (kèm con lăn chuột) và trình vẽ đa lớp. |
+| `client/{AssetManager,AudioManager,Camera,InputHandler,Minimap,WorldRenderer}.java` | Nạp sprite thực tế từ `CalamityTexturePack/Content/Images/` (khối, vật phẩm, 16 góc mũi tên, 6 khung Boss, `Mana.png`, khung Minimap, Logo), bảng ánh sáng & chuỗi số `"0".."1200"` Zero-GC, nhạc nền & hiệu ứng SFX có chỉnh âm lượng, Minimap góc & toàn màn hình có Fog of War, camera, nhập liệu (kèm con lăn chuột) và trình vẽ đa lớp (Main Menu, Pause Menu, HUD). |
 
 Mã nguồn Java nằm trong `src/main/java` và kiểm thử tự động (`java -ea`) nằm trong `src/test/java`. Dự án chỉ dùng API chuẩn của JDK (Java 17+, UTF-8).
 
@@ -28,8 +28,10 @@ $source = Get-ChildItem src/main/java -Recurse -Filter '*.java' | ForEach-Object
 
 ### 2. Thế giới, khối, tường nền, ánh sáng và chu kỳ Ngày/Đêm
 
-Lưới có `400 × 150` ô, mỗi ô `32 × 32 px` (`12.800 × 4.800 px`), lưu trong hai mảng phẳng `60.000` byte (`tiles` và `walls`). `WorldGenerator` dùng hạt giống xác định `xorshift64` sinh:
-- **Bề mặt & Đất/Đá:** Mặt cỏ ở hàng `45–72`, bên dưới `4–7` ô đất (`DirtWall`) và đá (`StoneWall`) tới đáy.
+Lưới có `400 × 150` ô, mỗi ô `32 × 32 px` (`12.800 × 4.800 px`), lưu trong hai mảng phẳng `60.000` byte (`tiles` và `walls`). `WorldGenerator` sinh thế giới theo hạt giống `rngSeed` (`xorshift64`, mặc định xác định khi khởi tạo `new World()`):
+- **Tạo thế giới mới (`World.regenerate()`):** Chọn `rngSeed` mới khác hạt giống cũ, xóa trắng toàn bộ lưới khối (`AirBlock`), tường nền (`AirWall`), sương mù (`explored`), rương, thời gian và thực thể tạm rồi sinh lại hoàn toàn địa hình bề mặt (`surfaceY`), hang động, cửa hang, quặng và cây gỗ; đồng thời đặt lại nhân vật mới (`Player.resetNewPlayer`) sạch túi đồ, giáp và con trỏ.
+- **Lưu / Tải (`SaveManager`):** Lưu nguyên tử `saves/world.dat` và `saves/player.dat` bằng nhị phân nén GZIP, bảo toàn đầy đủ lưới khối/tường, `rngSeed` (giữ đúng `surfaceY`), sương mù, rương, thời gian, vị trí, HP/MP, túi đồ và giáp.
+- **Bề mặt & Đất/Đá:** Mặt cỏ ở hàng `45–72` (pha sóng theo `rngSeed`), bên dưới `4–7` ô đất (`DirtWall`) và đá (`StoneWall`) tới đáy.
 - **Hang động ngầm:** Đục mạng túi hang (3 bước cellular automata, bảo vệ vùng dưới spawn) giữ nguyên tường nền phía sau, kèm 3 cửa hang thông lên mặt đất.
 - **Quặng & Đá quý phân tầng:** Đồng (`>= surfaceY + 6`), Amethyst (`>= surfaceY + 14`), Sắt (`>= surfaceY + 24`), Ruby (`>= surfaceY + 40`, trên đá), Vàng (`>= surfaceY + 50`) rải theo cụm random-walk; quặng `Demonite` chủ yếu rơi từ Boss Eye of Cthulhu.
 - **Cây gỗ:** Sinh trên mặt cỏ cao `4–7` ô (`TreeTrunkBlock`), tránh vùng spawn và cách nhau tối thiểu `5` ô; chặt bằng Rìu làm rụng dây chuyền lên ngọn và rơi `ITEM_WOOD`.
@@ -98,7 +100,8 @@ Người chơi sở hữu `Inventory` gồm `36` ô (`0..8` là Hotbar, `9..35` 
 | 1–9 | Chọn ô Hotbar tương ứng (`0..8`). |
 | E | Mở / đóng Túi đồ 4×9 + 3 ô Giáp (tự đóng Rương và hoàn trả đồ đang cầm về túi). |
 | C | Mở / đóng bảng chế tạo 2 cột có cuộn (có thể mở song song với Túi đồ). |
-| ESC | Đóng toàn bộ bảng UI đang mở và hoàn trả đồ đang cầm trên con trỏ. |
+| M | Mở / đóng bản đồ toàn thế giới có Fog of War. |
+| ESC | Đóng các bảng UI đang mở (và hoàn trả đồ trên con trỏ), hoặc mở / đóng Pause Menu (`Tiếp tục`, `Lưu game`, `Về Menu`, thanh chỉnh âm lượng Nhạc/SFX). |
 | Chuột trái / Kéo–thả | Dùng vật phẩm / ngắm bắn 360°; khi mở UI: click-cầm/click-thả hoặc giữ-kéo-thả giữa Túi, Giáp và Rương; click ngoài UI để ném đồ đang cầm ra đất. |
 | Chuột phải | Tương tác `Interactable` trong tầm 5,5 ô; trên ô Túi/Rương đang mở: tách 1 đơn vị lên con trỏ. |
 | Shift + Chuột trái | Mặc/tháo nhanh Giáp hoặc chuyển nhanh cả stack giữa Túi 36 ô và Rương. |

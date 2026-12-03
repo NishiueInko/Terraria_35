@@ -6,7 +6,7 @@ import world.time.TimePhase;
 /** Boss bay xuyên khối với hai pha chiến đấu, được tái sử dụng khi triệu hồi. */
 public final class EyeOfCthulhuBoss extends Mob {
     /** Máu tối đa sau mỗi lần triệu hồi. */
-    public static final int MAX_HP = 1200;
+    public static final int MAX_HP = 1000;
 
     // Tick trong nhịp hiện tại và vận tốc húc đã khóa hướng.
     int stateTicks;

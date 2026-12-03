@@ -51,7 +51,7 @@ public final class BossAndPhase2RecipesTest {
         }
     }
 
-    /** Kiểm tra thời lượng, vận tốc và đặt lại nhịp ngay khi HP chạm 600. */
+    /** Kiểm tra thời lượng, vận tốc và đặt lại nhịp ngay khi HP chạm nửa máu. */
     private static void bossLurchesAndResetsAtHalfHp() {
         World world = new World();
         Player player = new Player(world);
@@ -64,11 +64,12 @@ public final class BossAndPhase2RecipesTest {
             boss.update(world, player);
         }
         assert Math.hypot(boss.vx, boss.vy) > 8f;
-        assert boss.takeDamage(599, 0f, 0f);
-        assert boss.hp() == 601 && !boss.isPhase2();
+        int halfHp = EyeOfCthulhuBoss.MAX_HP / 2;
+        assert boss.takeDamage(EyeOfCthulhuBoss.MAX_HP - halfHp - 1, 0f, 0f);
+        assert boss.hp() == halfHp + 1 && !boss.isPhase2();
         clearImmunity(boss);
         assert boss.takeDamage(1, 0f, 0f);
-        assert boss.hp() == 600 && boss.isPhase2() && boss.effectiveContactDamage() == 28;
+        assert boss.hp() == halfHp && boss.isPhase2() && boss.effectiveContactDamage() == 28;
         assert boss.bossFrame() >= 3 && boss.bossFrame() <= 5;
         assertLurch(world, player, 75, 4, 38, 5.2f, 11.5f);
 
@@ -194,7 +195,7 @@ public final class BossAndPhase2RecipesTest {
 
     /** Kiểm tra thứ tự, trạm và nguyên liệu của toàn bộ 22 công thức mới. */
     private static void phase2RecipesMatchSpec() {
-        assert Recipe.count() == 37;
+        assert Recipe.count() == 42;
         assertRecipe(15, ITEM_WOODEN_ARROW, ITEM_WOOD, 1, ITEM_STONE, 1);
         assertRecipe(16, ITEM_WOODEN_BOW, ITEM_WOOD, 8, ITEM_NONE, 0);
         assertRecipe(17, ITEM_COPPER_BOW, ITEM_COPPER_ORE, 6, ITEM_WOOD, 2);

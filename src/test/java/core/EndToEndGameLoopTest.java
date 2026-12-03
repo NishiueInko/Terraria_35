@@ -16,6 +16,7 @@ import world.World;
 import world.block.ChestBlock;
 import world.entity.Entity;
 import world.entity.Projectile;
+import world.entity.EyeOfCthulhuBoss;
 import world.entity.Player;
 import world.time.WorldTime;
 
@@ -76,7 +77,8 @@ public final class EndToEndGameLoopTest {
         for (byte id = Lootable.ITEM_AMETHYST; id <= Lootable.ITEM_SHADOW_LEGGINGS; id++) {
             assert assets.itemIcon(id) != null : id;
         }
-        assert assets.numberText(1200).equals("1200");
+        int bossMaxHp = EyeOfCthulhuBoss.MAX_HP;
+        assert assets.numberText(bossMaxHp).equals(Integer.toString(bossMaxHp));
         assert assets.bossSprite(5).getWidth() == 88 && assets.bossSprite(5).getHeight() == 132;
         assert assets.arrowSprite(0) != assets.arrowSprite(4);
         assert assets.projectileSprite(Projectile.TYPE_DARK_CASTER_BOLT) != null && assets.manaIcon() != null;
@@ -115,7 +117,7 @@ public final class EndToEndGameLoopTest {
             int phaseOneFill = surface.getRGB(415, 668);
             assert player.inventory().leftClickContainer(player.inventory().bag(), 4);
             renderer.render(g, world, player, camera, -1, -1, false, true, true, 4, -1, 560, 154);
-            assert world.boss().takeDamage(800, 0f, 0f) && world.boss().hp() == 400;
+            assert world.boss().takeDamage(bossMaxHp - 400, 0f, 0f) && world.boss().hp() == 400;
             renderer.render(g, world, player, camera, -1, -1, false, true, false, 0, 0, 40, 280);
             assert phaseOneFill != surface.getRGB(415, 668) : "Màu thanh máu Boss phải đổi ở pha 2";
         } finally {
@@ -259,6 +261,28 @@ public final class EndToEndGameLoopTest {
         rightClick(input, dummy, sx, sy);
         update.invoke(engine);
         assert world.activeChestIndex() == 0;
+        // Các ô phụ kiện vẫn nhận click khi rương, chế tạo và Minimap cùng hiển thị.
+        input.setCraftOpen(true);
+        player.setBagSlot(9, Lootable.ITEM_HERMES_BOOTS, 1);
+        click(input, dummy, 24, 98, MouseEvent.SHIFT_DOWN_MASK);
+        update.invoke(engine);
+        assert player.inventory().accessoryItemId(0) == Lootable.ITEM_HERMES_BOOTS;
+        rightClick(input, dummy, 490, 255);
+        update.invoke(engine);
+        assert !player.inventory().hasCursorItem() && player.inventory().hasAccessory(Lootable.ITEM_HERMES_BOOTS);
+        click(input, dummy, 490, 255, 0);
+        update.invoke(engine);
+        assert player.inventory().cursorItemId() == Lootable.ITEM_HERMES_BOOTS;
+        assert player.selectedItemId() == Lootable.ITEM_SWORD;
+        click(input, dummy, 490, 305, 0);
+        update.invoke(engine);
+        assert player.inventory().accessoryItemId(1) == Lootable.ITEM_HERMES_BOOTS;
+        click(input, dummy, 490, 305, MouseEvent.SHIFT_DOWN_MASK);
+        update.invoke(engine);
+        assert player.countItem(Lootable.ITEM_HERMES_BOOTS) == 1 && world.activeChestIndex() == 0;
+        player.consumeItem(Lootable.ITEM_HERMES_BOOTS, 1);
+        input.setCraftOpen(false);
+
         // Click nhanh đồ ở rương sẽ hoán đổi vào ô Hotbar đang cầm.
         world.chestAt(0).setSlot(0, Lootable.ITEM_RUBY, 2);
         click(input, dummy, 24, 276, 0);
@@ -351,10 +375,24 @@ public final class EndToEndGameLoopTest {
         } finally {
             mg.dispose();
         }
-        // Khi không mở bảng UI nào, ESC chuyển sang PAUSED và ESC lần nữa quay lại PLAYING.
+        // Khi không mở bảng UI nào, ESC chuyển sang PAUSED, kéo thanh Music/SFX rồi ESC quay lại PLAYING.
+        assert WorldRenderer.pauseSliderAt(644, 494) == 0;
+        assert WorldRenderer.pauseSliderAt(644, 534) == 1;
+        assert WorldRenderer.pauseSliderAt(10, 10) == -1;
+        assert Math.abs(WorldRenderer.pauseSliderValue(644) - 0.5f) < 0.01f;
         key(input, dummy, KeyEvent.VK_ESCAPE);
         update.invoke(engine);
         assert field(engine, "state").toString().equals("PAUSED");
+        mouse(input, dummy, MouseEvent.MOUSE_PRESSED, 644, 494);
+        update.invoke(engine);
+        input.mouseMoved(new MouseEvent(dummy, MouseEvent.MOUSE_MOVED, 0, 0, 604, 494, 0, false));
+        update.invoke(engine);
+        mouse(input, dummy, MouseEvent.MOUSE_RELEASED, 604, 494);
+        update.invoke(engine);
+        assert Math.abs((float) field(engine, "musicVolume") - 0.25f) < 0.01f;
+        click(input, dummy, 644, 534, 0);
+        update.invoke(engine);
+        assert Math.abs((float) field(engine, "sfxVolume") - 0.5f) < 0.01f;
         key(input, dummy, KeyEvent.VK_ESCAPE);
         update.invoke(engine);
         assert field(engine, "state").toString().equals("PLAYING");

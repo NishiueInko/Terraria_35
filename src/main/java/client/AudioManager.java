@@ -2,13 +2,16 @@ package client;
 
 import javax.sound.sampled.AudioFormat;
 import javax.sound.sampled.AudioSystem;
+import javax.sound.sampled.BooleanControl;
 import javax.sound.sampled.Clip;
+import javax.sound.sampled.FloatControl;
 import javax.sound.sampled.LineUnavailableException;
 
 /** Phát nhạc nền và 7 hiệu ứng SFX tổng hợp PCM (Zero-GC, không thư viện ngoài). */
 public final class AudioManager {
     /** Các hiệu ứng âm thanh cốt lõi trong gameplay và menu. */
-    public enum Sfx { DIG, PLACE, SWING, HIT, PICKUP, CRAFT, UI_CLICK }
+    public enum Sfx { DIG, PLACE, SWING, HIT, PICKUP, CRAFT, UI_CLICK,
+        MOB_HIT, MOB_KILL, PLAYER_HURT, BOSS_ROAR, BOSS_DEFEAT, DOUBLE_JUMP, HOOK_SHOOT }
 
     private static final int SAMPLE_RATE = 22_050;
     private static final int NOTE_SAMPLES = SAMPLE_RATE * 3 / 5;
@@ -18,12 +21,42 @@ public final class AudioManager {
 
     private final Thread thread = new Thread(this::play, "terraria-35-audio");
     private final int[] nextVoice = new int[Sfx.values().length];
+    private volatile Clip bgmClip;
     private volatile Clip[][] sfxPool;
+    private volatile float musicVolume = 1f, sfxVolume = 1f;
     private volatile boolean stopped;
 
     /** Cấu hình để luồng âm thanh không giữ JVM hoạt động sau khi đóng game. */
     public AudioManager() {
         thread.setDaemon(true);
+    }
+
+    /** Trả âm lượng nhạc nền hiện tại (0..1). */
+    public float musicVolume() { return musicVolume; }
+
+    /** Trả âm lượng SFX hiện tại (0..1). */
+    public float sfxVolume() { return sfxVolume; }
+
+    /** Đặt âm lượng nhạc nền (0..1) và cập nhật ngay cho Clip BGM nếu đang mở. */
+    public void setMusicVolume(float volume) {
+        float clamped = clampVolume(volume);
+        musicVolume = clamped;
+        applyGain(bgmClip, clamped);
+    }
+
+    /** Đặt âm lượng hiệu ứng SFX (0..1) và cập nhật cho toàn bộ pool Clip SFX. */
+    public void setSfxVolume(float volume) {
+        float clamped = clampVolume(volume);
+        sfxVolume = clamped;
+        Clip[][] pool = sfxPool;
+        if (pool == null) {
+            return;
+        }
+        for (Clip[] voices : pool) {
+            for (Clip clip : voices) {
+                applyGain(clip, clamped);
+            }
+        }
     }
 
     /** Khởi chạy phát nhạc nền và mở sẵn pool Clip SFX ngoài game loop. */
@@ -37,10 +70,10 @@ public final class AudioManager {
         thread.interrupt();
     }
 
-    /** Phát một hiệu ứng SFX không chặn game loop; tự bỏ qua nếu không có thiết bị âm thanh. */
+    /** Phát một hiệu ứng SFX không chặn game loop; tự bỏ qua nếu tắt tiếng hoặc không có thiết bị. */
     public void playSfx(Sfx sfx) {
         Clip[][] pool = sfxPool;
-        if (sfx == null || stopped || pool == null) {
+        if (sfx == null || stopped || pool == null || sfxVolume <= 0f) {
             return;
         }
         int id = sfx.ordinal();
@@ -57,11 +90,13 @@ public final class AudioManager {
     /** Nạp BGM + pool SFX một lần, bật lặp và đóng mọi Clip khi luồng bị ngắt. */
     private void play() {
         AudioFormat format = new AudioFormat(SAMPLE_RATE, 16, 1, true, false);
-        Clip[][] pool = openSfxPool(format);
+        Clip[][] pool = openSfxPool(format, sfxVolume);
         sfxPool = pool;
         try (Clip bgm = AudioSystem.getClip()) {
             byte[] pcm = compose();
             bgm.open(format, pcm, 0, pcm.length);
+            bgmClip = bgm;
+            applyGain(bgm, musicVolume);
             bgm.loop(Clip.LOOP_CONTINUOUSLY);
             Thread.sleep(Long.MAX_VALUE);
         } catch (InterruptedException ignored) {
@@ -69,12 +104,13 @@ public final class AudioManager {
         } catch (LineUnavailableException | IllegalArgumentException | SecurityException unavailable) {
             System.err.println("Âm thanh không khả dụng trên thiết bị này.");
         } finally {
+            bgmClip = null;
             sfxPool = null;
             closeSfxPool(pool);
         }
     }
 
-    private static Clip[][] openSfxPool(AudioFormat format) {
+    private static Clip[][] openSfxPool(AudioFormat format, float initialVolume) {
         Sfx[] all = Sfx.values();
         Clip[][] pool = new Clip[all.length][VOICES];
         for (int i = 0; i < all.length; i++) {
@@ -83,6 +119,7 @@ public final class AudioManager {
                 try {
                     Clip clip = AudioSystem.getClip();
                     clip.open(format, pcm, 0, pcm.length);
+                    applyGain(clip, initialVolume);
                     pool[i][v] = clip;
                 } catch (LineUnavailableException | IllegalArgumentException | SecurityException unavailable) {
                     return pool;
@@ -90,6 +127,25 @@ public final class AudioManager {
             }
         }
         return pool;
+    }
+
+    private static float clampVolume(float volume) {
+        return Float.isNaN(volume) ? 0f : Math.max(0f, Math.min(1f, volume));
+    }
+
+    private static void applyGain(Clip clip, float volume) {
+        if (clip == null || !clip.isOpen()) {
+            return;
+        }
+        boolean mute = volume <= 0f;
+        if (clip.isControlSupported(BooleanControl.Type.MUTE)) {
+            ((BooleanControl) clip.getControl(BooleanControl.Type.MUTE)).setValue(mute);
+        }
+        if (clip.isControlSupported(FloatControl.Type.MASTER_GAIN)) {
+            FloatControl gain = (FloatControl) clip.getControl(FloatControl.Type.MASTER_GAIN);
+            float db = mute ? gain.getMinimum() : 20f * (float) Math.log10(volume);
+            gain.setValue(Math.max(gain.getMinimum(), Math.min(Math.min(0f, gain.getMaximum()), db)));
+        }
     }
 
     private static void closeSfxPool(Clip[][] pool) {
@@ -110,13 +166,19 @@ public final class AudioManager {
         int ms = switch (sfx) {
             case UI_CLICK -> 35;
             case PLACE, PICKUP -> 60;
-            case DIG, SWING -> 75;
+            case DIG, SWING, MOB_HIT -> 75;
             case HIT -> 95;
-            case CRAFT -> 110;
+            case CRAFT, PLAYER_HURT -> 110;
+            case MOB_KILL -> 130;
+            case BOSS_ROAR -> 340;
+            case BOSS_DEFEAT -> 420;
+            case DOUBLE_JUMP -> 90;
+            case HOOK_SHOOT -> 80;
         };
         int samples = SAMPLE_RATE * ms / 1000;
         byte[] pcm = new byte[samples * 2];
         int noise = 0x1234567;
+        double phase = 0.0;
         for (int i = 0; i < samples; i++) {
             double t = i / (double) samples;
             double env = (1.0 - t) * (1.0 - t);
@@ -132,12 +194,25 @@ public final class AudioManager {
                 case PICKUP -> t < 0.5 ? 660.0 : 880.0;
                 case CRAFT -> t < 0.35 ? 523.0 : (t < 0.7 ? 659.0 : 784.0);
                 case UI_CLICK -> 740.0;
+                case MOB_HIT -> 280.0 - 140.0 * t;
+                case MOB_KILL -> 420.0 - 300.0 * t;
+                case PLAYER_HURT -> 190.0 - 95.0 * t;
+                case BOSS_ROAR -> 140.0 - 85.0 * t;
+                case BOSS_DEFEAT -> t < 1.0 / 3 ? 523.25 : t < 2.0 / 3 ? 659.25 : 783.99;
+                case DOUBLE_JUMP -> 300.0 + 380.0 * t;
+                case HOOK_SHOOT -> 780.0 - 340.0 * t;
             };
-            double phase = 2.0 * Math.PI * freq * i / SAMPLE_RATE;
+            phase += 2.0 * Math.PI * freq / SAMPLE_RATE;
             double wave = switch (sfx) {
                 case DIG -> 0.55 * Math.sin(phase) + 0.45 * n;
                 case SWING -> 0.45 * Math.sin(phase) + 0.35 * n;
                 case HIT -> 0.6 * Math.sin(phase) + 0.4 * n;
+                case MOB_HIT -> 0.65 * Math.sin(phase) + 0.35 * n;
+                case PLAYER_HURT -> 0.8 * Math.sin(phase) + 0.2 * Math.sin(2.0 * phase);
+                case BOSS_ROAR -> 0.65 * Math.sin(phase) + 0.25 * n * Math.sin(phase * 0.5);
+                case BOSS_DEFEAT -> 0.6 * Math.sin(phase) + 0.2 * Math.sin(phase * 1.25) + 0.2 * Math.sin(phase * 1.5);
+                case DOUBLE_JUMP -> 0.8 * Math.sin(phase) + 0.2 * n;
+                case HOOK_SHOOT -> 0.7 * Math.sin(phase) + 0.3 * Math.sin(phase * 2.7);
                 default -> Math.sin(phase);
             };
             int sample = Math.max(-32767, Math.min(32767, (int) (32767 * 0.24 * env * wave)));

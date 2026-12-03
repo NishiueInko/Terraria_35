@@ -48,5 +48,24 @@ public final class EntityAndMobTest {
         float beforeX = bunny.x();
         bunny.update(world, player);
         assert bunny.x() >= beforeX;
+
+        // Despawn: quá xa theo trục Y -> thu hồi ngay; ngoài màn hình đủ 600 tick -> thu hồi
+        Mob farMob = world.mobAt(0);
+        farMob.spawnAt(player.x(), player.y() + 46f * World.TILE_SIZE);
+        world.updateWorld(player);
+        assert !farMob.isActive() : "Quái quá xa theo trục Y phải despawn ngay";
+
+        Mob offscreenMob = world.mobAt(1);
+        offscreenMob.spawnAt(player.x() + 30f * World.TILE_SIZE, player.y());
+        for (int t = 0; t < 599; t++) {
+            offscreenMob.x = player.x() + 30f * World.TILE_SIZE;
+            offscreenMob.y = player.y();
+            world.updateWorld(player);
+        }
+        assert offscreenMob.isActive() : "Quái ngoài màn hình chưa đủ 600 tick vẫn phải tồn tại";
+        offscreenMob.x = player.x() + 30f * World.TILE_SIZE;
+        offscreenMob.y = player.y();
+        world.updateWorld(player);
+        assert !offscreenMob.isActive() : "Quái ngoài màn hình đủ 600 tick phải despawn";
     }
 }

@@ -17,6 +17,7 @@ public final class LightMap {
     private final int[] queue = new int[World.WIDTH * World.HEIGHT * 2];
     private boolean dirty = true;
     private int lastSkyLight = -1;
+    private int lastDynX = -1, lastDynY = -1, lastDynEmit;
 
     /** Đánh dấu lưới ánh sáng cần tính lại ở lần cập nhật kế tiếp. */
     public void markDirty() { dirty = true; }
@@ -32,17 +33,28 @@ public final class LightMap {
 
     /** Tính lại lưới ánh sáng chỉ khi địa hình thay đổi hoặc mức sáng trời đổi bậc. */
     public void updateIfNeeded(World world) {
+        updateIfNeeded(world, -1, -1, 0);
+    }
+
+    /** Tính lại lưới ánh sáng có kèm nguồn sáng động (như đuốc cầm tay). */
+    public void updateIfNeeded(World world, int dynX, int dynY, int dynEmit) {
         int skyLight = MAX_LIGHT - (world.time().worldShadeStep() * 10 / WorldTime.MAX_SHADE_STEP);
-        if (!dirty && skyLight == lastSkyLight) {
+        int emit = dynEmit > 0 && world.contains(dynX, dynY) ? Math.min(MAX_LIGHT, dynEmit) : 0;
+        int lx = emit > 0 ? dynX : -1;
+        int ly = emit > 0 ? dynY : -1;
+        if (!dirty && skyLight == lastSkyLight && lx == lastDynX && ly == lastDynY && emit == lastDynEmit) {
             return;
         }
-        recompute(world, skyLight);
+        recompute(world, skyLight, lx, ly, emit);
         lastSkyLight = skyLight;
+        lastDynX = lx;
+        lastDynY = ly;
+        lastDynEmit = emit;
         dirty = false;
     }
 
     /** Lan truyền ánh sáng trời và nguồn phát sáng (như Đuốc) bằng BFS 4 hướng Zero-GC. */
-    private void recompute(World world, int skyLight) {
+    private void recompute(World world, int skyLight, int dynX, int dynY, int dynEmit) {
         int w = World.WIDTH, h = World.HEIGHT, cap = queue.length;
         Arrays.fill(levels, (byte) 0);
         int head = 0, tail = 0;
@@ -60,7 +72,7 @@ public final class LightMap {
             }
         }
 
-        // 2. Gieo các khối tự phát sáng (TorchBlock = 15).
+        // 2. Gieo các khối tự phát sáng (TorchBlock = 15) và nguồn sáng động cầm tay.
         for (int y = 0; y < h; y++) {
             int row = y * w;
             for (int x = 0; x < w; x++) {
@@ -70,6 +82,14 @@ public final class LightMap {
                     queue[tail] = row + x;
                     if (++tail == cap) { tail = 0; }
                 }
+            }
+        }
+        if (dynEmit > 0) {
+            int idx = dynY * w + dynX;
+            if (dynEmit > levels[idx]) {
+                levels[idx] = (byte) dynEmit;
+                queue[tail] = idx;
+                if (++tail == cap) { tail = 0; }
             }
         }
 

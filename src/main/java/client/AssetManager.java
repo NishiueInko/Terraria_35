@@ -38,7 +38,8 @@ public final class AssetManager {
     /** Kích thước khung hình của nhân vật và biểu tượng vật phẩm. */
     public static final int PLAYER_WIDTH = 40, PLAYER_HEIGHT = 56, ICON_SIZE = 24;
     /** Đường dẫn mặc định tới thư mục ảnh của bộ tài nguyên CalamityTexturePack. */
-    private static final Path ASSET_DIR = Path.of("CalamityTexturePack", "Content", "Images");
+    private static final Path PRIMARY_DIR = Path.of("CalamityTexturePack", "Content", "Images");
+    private static final Path FALLBACK_DIR = Path.of("Terraria");
     /** Kích thước 1 ô và bước lưới chuẩn trên sprite sheet khối của Terraria (16px + 2px lề). */
     private static final int TILE_CELL = 16, TILE_STEP = 18;
     /** Bảng tọa độ (cột, hàng) trên sprite sheet Terraria ứng với 16 bitmask 4 hướng (T=1, R=2, B=4, L=8). */
@@ -53,10 +54,12 @@ public final class AssetManager {
 
     private final BufferedImage[][] tiles = new BufferedImage[Block.count()][TILE_COORDS.length];
     private final BufferedImage[] walls = new BufferedImage[3];
-    private final BufferedImage[] itemIcons = new BufferedImage[Lootable.ITEM_SHADOW_LEGGINGS + 1];
+    private final BufferedImage[] itemIcons = new BufferedImage[Lootable.ITEM_GRAPPLING_HOOK + 1];
     private final BufferedImage[][] mobSprites = new BufferedImage[7][2];
     private final BufferedImage[] bossSprites = new BufferedImage[6];
-    private final BufferedImage[] arrowSprites = new BufferedImage[16];
+    private final BufferedImage[] arrowSprites = new BufferedImage[16], hookSprites = new BufferedImage[16];
+    private final BufferedImage[] tileCracks = new BufferedImage[4];
+    private final BufferedImage hookChain;
     private final BufferedImage[] projSprites = new BufferedImage[4];
     private final BufferedImage[] player = new BufferedImage[20];
     private final BufferedImage[] swing = new BufferedImage[4];
@@ -98,6 +101,13 @@ public final class AssetManager {
             bossSprites[frame] = cropFrame(boss, bossSprites.length, frame, 88, 132, false);
         }
         loadProjectileSprites();
+        hookChain = scaleImage(loadImage("Chain.png"), 16, 16, false);
+        loadRotations(loadImage("Projectile_13.png"), hookSprites);
+        BufferedImage cracks = loadImage("TileCracks.png");
+        for (int stage = 0; stage < tileCracks.length; stage++) {
+            tileCracks[stage] = scaleImage(cracks.getSubimage(0, stage * 18, 16, 16),
+                World.TILE_SIZE, World.TILE_SIZE, false);
+        }
         loadPlayerSprites();
         craftIcon = fitIcon(loadImage("UI/Craft_Toggle_0.png"));
         manaIcon = fitIcon(loadImage("Mana.png"));
@@ -135,9 +145,10 @@ public final class AssetManager {
         }
     }
 
-    /** Đọc một file PNG từ thư mục tài nguyên CalamityTexturePack. */
+    /** Đọc PNG từ CalamityTexturePack, dùng Terraria khi file không có ở đó. */
     private BufferedImage loadImage(String relativePath) {
-        Path fullPath = ASSET_DIR.resolve(relativePath);
+        Path fullPath = PRIMARY_DIR.resolve(relativePath);
+        if (!Files.isRegularFile(fullPath)) fullPath = FALLBACK_DIR.resolve(relativePath);
         if (!Files.isRegularFile(fullPath)) {
             throw new IllegalStateException("Khong tim thay file texture: " + fullPath.toAbsolutePath());
         }
@@ -261,32 +272,40 @@ public final class AssetManager {
         itemIcons[Lootable.ITEM_SHADOW_HELMET] = fitIcon(loadImage("Item_102.png"));
         itemIcons[Lootable.ITEM_SHADOW_CHESTPLATE] = fitIcon(loadImage("Item_101.png"));
         itemIcons[Lootable.ITEM_SHADOW_LEGGINGS] = fitIcon(loadImage("Item_100.png"));
+        itemIcons[Lootable.ITEM_HERMES_BOOTS] = fitIcon(loadImage("Item_54.png"));
+        itemIcons[Lootable.ITEM_CLOUD_IN_BOTTLE] = fitIcon(loadImage("Item_53.png"));
+        itemIcons[Lootable.ITEM_SHINY_RED_BALLOON] = fitIcon(loadImage("Item_159.png"));
+        itemIcons[Lootable.ITEM_BAND_OF_REGEN] = fitIcon(loadImage("Item_49.png"));
+        itemIcons[Lootable.ITEM_GRAPPLING_HOOK] = fitIcon(loadImage("Item_84.png"));
     }
 
     /** Xoay sẵn mũi tên theo 16 hướng và nạp các sprite đạn phép. */
     private void loadProjectileSprites() {
-        BufferedImage arrow = loadImage("Projectile_1.png");
-        int size = ((int) Math.ceil(Math.hypot(arrow.getWidth(), arrow.getHeight())) + 1) & ~1;
-        for (int i = 0; i < arrowSprites.length; i++) {
+        loadRotations(loadImage("Projectile_1.png"), arrowSprites);
+        projSprites[Projectile.TYPE_WOODEN_ARROW] = arrowSprites[0];
+        projSprites[Projectile.TYPE_AMETHYST_BOLT] = loadImage("Projectile_121.png");
+        projSprites[Projectile.TYPE_RUBY_BOLT] = loadImage("Projectile_125.png");
+        projSprites[Projectile.TYPE_DARK_CASTER_BOLT] = tintImage(loadImage("Projectile_122.png"),
+            0.56f, 0.33f, 0.83f, 1.0f);
+    }
+
+    private static void loadRotations(BufferedImage sprite, BufferedImage[] frames) {
+        int size = ((int) Math.ceil(Math.hypot(sprite.getWidth(), sprite.getHeight())) + 1) & ~1;
+        for (int i = 0; i < frames.length; i++) {
             BufferedImage rotated = new BufferedImage(size, size, BufferedImage.TYPE_INT_ARGB);
             Graphics2D g = rotated.createGraphics();
             try {
                 g.setRenderingHint(RenderingHints.KEY_INTERPOLATION, RenderingHints.VALUE_INTERPOLATION_NEAREST_NEIGHBOR);
                 // Ảnh gốc hướng lên, còn góc 0 theo vận tốc hướng sang phải.
                 g.translate(size / 2.0, size / 2.0);
-                g.rotate(Math.PI / 2 + i * 2 * Math.PI / arrowSprites.length);
-                g.translate(-arrow.getWidth() / 2.0, -arrow.getHeight() / 2.0);
-                g.drawImage(arrow, 0, 0, null);
+                g.rotate(Math.PI / 2 + i * 2 * Math.PI / frames.length);
+                g.translate(-sprite.getWidth() / 2.0, -sprite.getHeight() / 2.0);
+                g.drawImage(sprite, 0, 0, null);
             } finally {
                 g.dispose();
             }
-            arrowSprites[i] = rotated;
+            frames[i] = rotated;
         }
-        projSprites[Projectile.TYPE_WOODEN_ARROW] = arrowSprites[0];
-        projSprites[Projectile.TYPE_AMETHYST_BOLT] = loadImage("Projectile_121.png");
-        projSprites[Projectile.TYPE_RUBY_BOLT] = loadImage("Projectile_125.png");
-        projSprites[Projectile.TYPE_DARK_CASTER_BOLT] = tintImage(loadImage("Projectile_122.png"),
-            0.56f, 0.33f, 0.83f, 1.0f);
     }
 
     /** Nạp và cắt hai khung hoạt ảnh cho mỗi loài mob thường. */
@@ -500,6 +519,10 @@ public final class AssetManager {
 
     /** Lấy mũi tên đã xoay theo góc rời rạc (0..15). */
     public BufferedImage arrowSprite(int angleIndex) { return arrowSprites[angleIndex]; }
+
+    public BufferedImage hookChain() { return hookChain; }
+    public BufferedImage hookSprite(int angleIndex) { return hookSprites[angleIndex]; }
+    public BufferedImage tileCrack(int stage) { return tileCracks[stage]; }
 
     /** Lấy ảnh sẵn dùng theo loại đạn. */
     public BufferedImage projectileSprite(byte type) { return projSprites[type]; }

@@ -32,6 +32,18 @@ import world.wall.Wall;
 
 /** Bản đồ cố định chứa lưới khối, tường nền, chu kỳ thời gian và Object Pool thực thể Zero-GC. */
 public final class World {
+    public interface EventListener {
+        default void onBlockHit(int tx, int ty, byte blockId, boolean broken) {}
+        default void onEntityDamaged(float x, float y, int amount, boolean isPlayer, boolean isBoss) {}
+        default void onEntityHealed(float x, float y, int amount) {}
+        default void onMobKilled(float x, float y, byte mobTypeId) {}
+        default void onBossRoar(float x, float y) {}
+        default void onBossDefeated(float x, float y) {}
+        default void onDoubleJump(float x, float y) {}
+        default void onHookShot(float x, float y) {}
+        default void onHookLatch(float x, float y) {}
+    }
+
     /** Số cột, số hàng và kích thước ô tính bằng pixel. */
     public static final int WIDTH = 400, HEIGHT = 150, TILE_SIZE = 32;
     /** Kích thước biên thế giới tính bằng pixel. */
@@ -42,10 +54,15 @@ public final class World {
     private static final int SPAWN_INTERVAL = 150, SPAWN_MIN_TILES = 24, SPAWN_MAX_TILES = 42;
     /** Khoảng cách sinh quái hang động tính theo ô. */
     private static final int CAVE_SPAWN_MIN_TILES = 16, CAVE_SPAWN_MAX_TILES = 30;
-    private static final float DESPAWN_PIXELS = 65f * TILE_SIZE;
+    private static final float DESPAWN_X = 65f * TILE_SIZE, DESPAWN_Y = 45f * TILE_SIZE;
+    private static final float ACTIVE_HALF_W = 24f * TILE_SIZE, ACTIVE_HALF_H = 15f * TILE_SIZE;
+    private static final int OFFSCREEN_DESPAWN_TICKS = 600;
 
     /** Bán kính mở sương mù (Fog of War) quanh người chơi tính theo ô. */
     public static final int FOG_REVEAL_RADIUS = 12;
+
+    /** Hạt giống mặc định dùng cho khởi tạo xác định ban đầu. */
+    static final long DEFAULT_SEED = 0x9e3779b97f4a7c15L;
 
     private final byte[] tiles = new byte[WIDTH * HEIGHT];
     private final byte[] walls = new byte[WIDTH * HEIGHT];
@@ -58,8 +75,30 @@ public final class World {
     private final ProjectilePool projectiles = new ProjectilePool();
     private final ChestStorage[] chests = new ChestStorage[CHEST_POOL_SIZE];
     private int activeChestIndex = -1;
-    private long rngSeed = 0x9e3779b97f4a7c15L;
+    private long rngSeed = DEFAULT_SEED;
+    private double surfacePhase1, surfacePhase2, surfacePhase3;
     private int spawnTimer, tileVersion;
+    private int miningX = -1, miningY = -1, miningDamage, miningMaxDamage, miningIdleTicks;
+    private byte miningBlockId;
+    private EventListener listener;
+
+    public void setEventListener(EventListener listener) { this.listener = listener; }
+
+    public void notifyPlayerHealed(Player player, int amount) {
+        if (listener != null) listener.onEntityHealed(player.centerX(), player.y(), amount);
+    }
+
+    public void notifyDoubleJump(Player player) {
+        if (listener != null) listener.onDoubleJump(player.centerX(), player.bottom());
+    }
+
+    public void notifyHookShot(Player player) {
+        if (listener != null) listener.onHookShot(player.centerX(), player.centerY());
+    }
+
+    public void notifyHookLatch(float x, float y) {
+        if (listener != null) listener.onHookLatch(x, y);
+    }
 
     /** Sinh địa hình khối, tường nền tự nhiên và khởi tạo sẵn các Object Pool. */
     public World() {
@@ -88,10 +127,11 @@ public final class World {
         lightMap.updateIfNeeded(this);
     }
 
-    /** Tính mặt đất ban đầu từ các sóng dài và ngắn chồng lên nhau. */
+    /** Tính mặt đất ban đầu từ các sóng dài và ngắn chồng lên nhau theo hạt giống thế giới. */
     public int surfaceY(int x) {
-        return (int) Math.round(58.5 + 8 * Math.sin(x * 0.033)
-            + 3.5 * Math.sin(x * 0.082 + 2) + 2 * Math.sin(x * 0.157));
+        return (int) Math.round(58.5 + 8 * Math.sin(x * 0.033 + surfacePhase1)
+            + 3.5 * Math.sin(x * 0.082 + 2 + surfacePhase2)
+            + 2 * Math.sin(x * 0.157 + surfacePhase3));
     }
 
     /** Kiểm tra tọa độ hợp lệ cho truy cập và tương tác. */
@@ -123,6 +163,39 @@ public final class World {
         return Block.getById(getBlockId(x, y)).isPlatform();
     }
 
+    public boolean hitBlock(int x, int y, int power, ToolType toolType) {
+        if (x != miningX || y != miningY) clearMiningProgress();
+        if (!contains(x, y) || power <= 0 || toolType == null) return false;
+        byte id = getBlockId(x, y);
+        Block block = Block.getById(id);
+        int requiredPower = block.requiredPower();
+        if (!block.isBreakable() || block.requiredTool() != toolType || power < requiredPower) return false;
+        if (miningX == -1 || miningBlockId != id) {
+            miningX = x;
+            miningY = y;
+            miningBlockId = id;
+            miningDamage = 0;
+            miningMaxDamage = requiredPower <= 5 ? 10 : requiredPower <= 10 ? 40 : requiredPower <= 20 ? 80 : 120;
+        }
+        miningIdleTicks = 0;
+        if (power >= miningMaxDamage - miningDamage) return mineBlock(x, y, power, toolType);
+        miningDamage += power;
+        if (listener != null) listener.onBlockHit(x, y, id, false);
+        return true;
+    }
+
+    public int miningTileX() { return miningX; }
+    public int miningTileY() { return miningY; }
+    public int miningCrackStage() {
+        return miningX < 0 || getBlockId(miningX, miningY) != miningBlockId
+            ? -1 : (miningDamage * 4 - 1) / miningMaxDamage;
+    }
+
+    private void clearMiningProgress() {
+        miningX = miningY = -1;
+        miningDamage = miningMaxDamage = miningIdleTicks = 0;
+    }
+
     /** Đào khối bằng cuốc (giữ tương thích cho các lời gọi cũ). */
     public boolean mineBlock(int x, int y, int pickaxePower) {
         return mineBlock(x, y, pickaxePower, ToolType.PICKAXE);
@@ -146,20 +219,17 @@ public final class World {
                 cy--;
             }
             markTilesChanged();
-            return true;
-        }
-        if (id == DoorClosedBlock.ID || id == DoorOpenBlock.ID) {
+        } else if (id == DoorClosedBlock.ID || id == DoorOpenBlock.ID) {
             breakDoorPair(x, y);
-            return true;
-        }
-        if (id == ChestBlock.ID) {
+        } else if (id == ChestBlock.ID) {
             breakChest(x, y);
-            return true;
+        } else {
+            tiles[y * WIDTH + x] = AirBlock.ID;
+            spawnDrop((x + 0.5f) * TILE_SIZE, (y + 0.5f) * TILE_SIZE, block.lootItemId(), block.lootCount());
+            markTilesChanged();
+            breakUnsupportedNeighbors(x, y);
         }
-        tiles[y * WIDTH + x] = AirBlock.ID;
-        spawnDrop((x + 0.5f) * TILE_SIZE, (y + 0.5f) * TILE_SIZE, block.lootItemId(), block.lootCount());
-        markTilesChanged();
-        breakUnsupportedNeighbors(x, y);
+        if (listener != null) listener.onBlockHit(x, y, id, true);
         return true;
     }
 
@@ -490,12 +560,26 @@ public final class World {
         return oldestIndex;
     }
 
+    public boolean damagePlayer(Player player, int damage, float knockbackX, float knockbackY) {
+        int hpBefore = player.hp();
+        if (!player.takeDamage(damage, knockbackX, knockbackY)) return false;
+        if (listener != null) {
+            listener.onEntityDamaged(player.centerX(), player.y(), hpBefore - player.hp(), true, false);
+        }
+        return true;
+    }
+
     /** Gây sát thương lên một Mob thường, tự rơi đồ và thu hồi về pool nếu Mob chết. */
     public boolean damageMob(Mob mob, int damage, float knockbackX, float knockbackY) {
+        int hpBefore = mob.hp();
         if (!mob.takeDamage(damage, knockbackX, knockbackY)) {
             return false;
         }
+        if (listener != null) {
+            listener.onEntityDamaged(mob.centerX(), mob.y(), hpBefore - mob.hp(), false, false);
+        }
         if (mob.isDead()) {
+            if (listener != null) listener.onMobKilled(mob.centerX(), mob.centerY(), mob.mobTypeId());
             spawnDrop(mob.centerX(), mob.centerY(), mob.lootItemId(), mob.lootCount());
             mob.deactivate();
         }
@@ -504,9 +588,17 @@ public final class World {
 
     /** Gây sát thương lên Boss khi đang giao chiến hợp lệ ban đêm, tự rơi thưởng nếu Boss bị hạ. */
     public boolean damageBoss(int damage, float knockbackX, float knockbackY, boolean playerAlive) {
+        int hpBefore = boss.hp();
+        boolean wasPhase2 = boss.isPhase2();
         if (!boss.isActive() || boss.isRetreating() || !playerAlive || !time.phase().isNight()
                 || !boss.takeDamage(damage, knockbackX, knockbackY)) {
             return false;
+        }
+        if (listener != null) {
+            listener.onEntityDamaged(boss.centerX(), boss.y(), hpBefore - boss.hp(), false, true);
+            if (!wasPhase2 && boss.isPhase2() && !boss.isDead()) {
+                listener.onBossRoar(boss.centerX(), boss.centerY());
+            }
         }
         if (boss.isDead()) {
             onBossDefeated();
@@ -537,6 +629,7 @@ public final class World {
             return false;
         }
         boss.spawnAt(player.centerX() - boss.width() * 0.5f, Math.max(32f, player.y() - 12f * TILE_SIZE));
+        if (listener != null) listener.onBossRoar(boss.centerX(), boss.centerY());
         return true;
     }
 
@@ -550,10 +643,14 @@ public final class World {
         spawnDrop(x, y, Lootable.ITEM_POTION, 3);
         spawnDrop(x, y, Lootable.ITEM_WOODEN_ARROW, 10);
         boss.deactivate();
+        if (listener != null) listener.onBossDefeated(x, y);
     }
 
     /** Cập nhật thời gian, sinh/thu hồi Mob, va chạm chiến đấu và vật phẩm rơi mỗi tick. */
     public void updateWorld(Player player) {
+        if (miningX >= 0 && (++miningIdleTicks >= 120 || getBlockId(miningX, miningY) != miningBlockId)) {
+            clearMiningProgress();
+        }
         time.tick();
         projectiles.updateAll(this, player);
         int activeMobs = 0;
@@ -562,7 +659,10 @@ public final class World {
             if (!mob.isActive()) {
                 continue;
             }
-            if (Math.abs(mob.centerX() - player.centerX()) > DESPAWN_PIXELS) {
+            float dx = Math.abs(mob.centerX() - player.centerX());
+            float dy = Math.abs(mob.centerY() - player.centerY());
+            if (dx > DESPAWN_X || dy > DESPAWN_Y
+                || mob.tickOffscreen(dx > ACTIVE_HALF_W || dy > ACTIVE_HALF_H, OFFSCREEN_DESPAWN_TICKS)) {
                 mob.deactivate();
                 continue;
             }
@@ -598,15 +698,20 @@ public final class World {
                 drop.update(this, player, item != null ? item.maxStack() : Player.MAX_STACK);
             }
         }
-        lightMap.updateIfNeeded(this);
+        boolean hasTorch = player.countItem(Lootable.ITEM_TORCH) > 0
+            || player.inventory().cursorItemId() == Lootable.ITEM_TORCH;
+        int torchX = hasTorch ? (int) (player.centerX() / TILE_SIZE) : -1;
+        int torchY = hasTorch ? (int) (player.centerY() / TILE_SIZE) : -1;
+        int torchEmit = hasTorch ? Block.getById(TorchBlock.ID).lightEmission() : 0;
+        lightMap.updateIfNeeded(this, torchX, torchY, torchEmit);
     }
 
     /** Gây sát thương và đẩy người chơi ra xa sinh vật đang chạm. */
-    private static void damageOnContact(Mob mob, Player player) {
+    private void damageOnContact(Mob mob, Player player) {
         int damage = mob.effectiveContactDamage();
         if (damage > 0 && mob.overlapsEntity(player)) {
             float kx = player.centerX() >= mob.centerX() ? 4.5f : -4.5f;
-            player.takeDamage(damage, kx, -3.5f);
+            damagePlayer(player, damage, kx, -3.5f);
         }
     }
 
@@ -753,6 +858,7 @@ public final class World {
 
     /** Đánh dấu lưới ánh sáng và bản đồ nhỏ cần cập nhật lại sau khi đổi khối/tường. */
     private void markTilesChanged() {
+        if (miningX >= 0 && getBlockId(miningX, miningY) != miningBlockId) clearMiningProgress();
         lightMap.markDirty();
         tileVersion++;
     }
@@ -788,12 +894,18 @@ public final class World {
     /** Trả bộ đếm thay đổi khối/tường để Minimap biết khi nào cần đồng bộ lại pixel. */
     public int tileVersion() { return tileVersion; }
 
-    /** Sinh lại một thế giới mới hoàn toàn, xóa sương mù, rương và thực thể tạm. */
+    /** Sinh lại một thế giới mới hoàn toàn, xóa trắng lưới khối/tường, sương mù, rương và thực thể tạm. */
     public void regenerate() {
-        rngSeed = System.nanoTime() ^ 0x9e3779b97f4a7c15L;
-        if (rngSeed == 0L) {
-            rngSeed = 0x9e3779b97f4a7c15L;
+        long next = System.nanoTime() ^ (rngSeed * 0xbf58476d1ce4e5b9L) ^ DEFAULT_SEED;
+        if (next == 0L || next == rngSeed || next == DEFAULT_SEED) {
+            next = rngSeed + DEFAULT_SEED;
+            if (next == 0L || next == DEFAULT_SEED) {
+                next = 0x517cc1b727220a95L;
+            }
         }
+        setRngSeed(next);
+        java.util.Arrays.fill(tiles, AirBlock.ID);
+        java.util.Arrays.fill(walls, AirWall.ID);
         java.util.Arrays.fill(explored, false);
         time.setTicks(0);
         clearAllChests();
@@ -803,6 +915,7 @@ public final class World {
 
     /** Tắt toàn bộ thực thể tạm và tính lại ánh sáng sau khi tải file lưu hoặc tạo thế giới mới. */
     public void refreshAfterLoad() {
+        clearMiningProgress();
         for (int i = 0; i < DROP_POOL_SIZE; i++) {
             drops[i].deactivate();
         }
@@ -821,7 +934,32 @@ public final class World {
     byte[] rawWalls() { return walls; }
     boolean[] rawExplored() { return explored; }
     long rngSeed() { return rngSeed; }
-    void setRngSeed(long seed) { rngSeed = seed == 0L ? 0x9e3779b97f4a7c15L : seed; }
+    void setRngSeed(long seed) {
+        rngSeed = seed == 0L ? DEFAULT_SEED : seed;
+        updateSurfacePhases(rngSeed);
+    }
+
+    private void updateSurfacePhases(long seed) {
+        if (seed == DEFAULT_SEED) {
+            surfacePhase1 = 0.0;
+            surfacePhase2 = 0.0;
+            surfacePhase3 = 0.0;
+            return;
+        }
+        long z1 = mixSeed(seed ^ 0x9e3779b97f4a7c15L);
+        long z2 = mixSeed(z1 ^ 0xbf58476d1ce4e5b9L);
+        long z3 = mixSeed(z2 ^ 0x94d049bb133111ebL);
+        double scale = (Math.PI * 2.0) / (double) (1L << 24);
+        surfacePhase1 = (z1 & 0xFFFFFFL) * scale;
+        surfacePhase2 = (z2 & 0xFFFFFFL) * scale;
+        surfacePhase3 = (z3 & 0xFFFFFFL) * scale;
+    }
+
+    private static long mixSeed(long z) {
+        z = (z ^ (z >>> 30)) * 0xbf58476d1ce4e5b9L;
+        z = (z ^ (z >>> 27)) * 0x94d049bb133111ebL;
+        return z ^ (z >>> 31);
+    }
     void clearAllChests() {
         for (int i = 0; i < CHEST_POOL_SIZE; i++) {
             chests[i].deactivate();

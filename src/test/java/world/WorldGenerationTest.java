@@ -3,9 +3,11 @@ package world;
 import world.block.AirBlock;
 import world.block.Block;
 import world.block.OreBlock;
+import world.block.StoneBrickBlock;
 import world.block.ToolType;
 import world.block.TreeTrunkBlock;
 import world.wall.AirWall;
+import world.wall.DirtWall;
 import world.wall.StoneWall;
 
 /** Kiểm thử sinh hang động ngầm, quặng phân tầng, cây gỗ và cơ chế chặt cây dây chuyền. */
@@ -114,6 +116,40 @@ public final class WorldGenerationTest {
             }
         }
         assert woodDropped == expectedCut : "Số gỗ rơi ra sai: " + woodDropped + " != " + expectedCut;
+
+        // 6. Tạo thế giới mới (regenerate) phải xóa sạch công trình/tường cũ trên mặt đất và sinh địa hình mới.
+        World regenWorld = new World();
+        int buildX = spawnX + 2;
+        int skyY = 10;
+        regenWorld.rawTiles()[skyY * World.WIDTH + buildX] = StoneBrickBlock.ID;
+        regenWorld.rawWalls()[skyY * World.WIDTH + buildX] = DirtWall.ID;
+        int[] oldSurface = new int[World.WIDTH];
+        for (int x = 0; x < World.WIDTH; x++) {
+            oldSurface[x] = regenWorld.surfaceY(x);
+        }
+        byte[] oldTiles = regenWorld.rawTiles().clone();
+        long oldSeed = regenWorld.rngSeed();
+
+        regenWorld.regenerate();
+        assert regenWorld.rngSeed() != oldSeed : "Thế giới mới phải có hạt giống khác";
+        assert regenWorld.getBlockId(buildX, skyY) == AirBlock.ID : "Khối xây trên trời của thế giới cũ chưa bị xóa";
+        assert regenWorld.getWallId(buildX, skyY) == AirWall.ID : "Tường đặt trên trời của thế giới cũ chưa bị xóa";
+        int diffSurface = 0, diffTiles = 0;
+        for (int x = 0; x < World.WIDTH; x++) {
+            int s = regenWorld.surfaceY(x);
+            assert s >= 45 && s <= 72 : "Mặt đất thế giới mới ra ngoài khoảng 45..72: " + s;
+            if (s != oldSurface[x]) {
+                diffSurface++;
+            }
+        }
+        byte[] newTiles = regenWorld.rawTiles();
+        for (int i = 0; i < oldTiles.length; i++) {
+            if (oldTiles[i] != newTiles[i]) {
+                diffTiles++;
+            }
+        }
+        assert diffSurface > 50 : "Địa hình bề mặt thế giới mới phải khác thế giới cũ: " + diffSurface;
+        assert diffTiles > 1000 : "Lưới khối thế giới mới phải khác thế giới cũ: " + diffTiles;
         System.out.println("WorldGenerationTest PASS");
     }
 }

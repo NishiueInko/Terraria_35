@@ -19,7 +19,7 @@ public final class SaveManager {
     /** Thư mục lưu mặc định nằm cạnh thư mục chạy game. */
     public static final Path DEFAULT_DIR = Path.of("saves");
     private static final String WORLD_FILE = "world.dat", PLAYER_FILE = "player.dat";
-    private static final int MAGIC = 0x54333553, VERSION = 1;
+    private static final int MAGIC = 0x54333553, VERSION = 1, PLAYER_VERSION = 2;
 
     private SaveManager() {}
 
@@ -73,6 +73,7 @@ public final class SaveManager {
         byte[] bagIds = new byte[Inventory.BAG_SIZE];
         int[] bagCounts = new int[Inventory.BAG_SIZE];
         byte[] armorIds = new byte[Inventory.ARMOR_SIZE];
+        byte[] accessoryIds = new byte[Inventory.ACCESSORY_SIZE];
 
         try (DataInputStream in = openIn(dir.resolve(WORLD_FILE))) {
             if (in.readInt() != MAGIC || in.readInt() != VERSION || in.readInt() != cellCount) {
@@ -113,7 +114,9 @@ public final class SaveManager {
         }
 
         try (DataInputStream in = openIn(dir.resolve(PLAYER_FILE))) {
-            if (in.readInt() != MAGIC || in.readInt() != VERSION) {
+            if (in.readInt() != MAGIC) return false;
+            int playerVersion = in.readInt();
+            if (playerVersion != VERSION && playerVersion != PLAYER_VERSION) {
                 return false;
             }
             px = in.readFloat();
@@ -133,6 +136,10 @@ public final class SaveManager {
             }
             for (int i = 0; i < Inventory.ARMOR_SIZE; i++) {
                 armorIds[i] = in.readByte();
+            }
+            if (playerVersion == PLAYER_VERSION) {
+                if (in.readInt() != Inventory.ACCESSORY_SIZE) return false;
+                in.readFully(accessoryIds);
             }
         } catch (IOException e) {
             return false;
@@ -163,6 +170,12 @@ public final class SaveManager {
         for (int i = 0; i < Inventory.ARMOR_SIZE; i++) {
             inv.setArmorSlot(i, Lootable.ITEM_NONE);
             inv.setArmorSlot(i, armorIds[i]);
+        }
+        for (int i = 0; i < Inventory.ACCESSORY_SIZE; i++) {
+            inv.setAccessorySlot(i, Lootable.ITEM_NONE);
+        }
+        for (int i = 0; i < Inventory.ACCESSORY_SIZE; i++) {
+            inv.setAccessorySlot(i, accessoryIds[i]);
         }
         player.restoreSavedState(px, py, hp, mana, selectedSlot);
         return true;
@@ -206,7 +219,7 @@ public final class SaveManager {
         try (DataOutputStream out = openOut(tmp)) {
             Inventory inv = player.inventory();
             out.writeInt(MAGIC);
-            out.writeInt(VERSION);
+            out.writeInt(PLAYER_VERSION);
             out.writeFloat(player.x());
             out.writeFloat(player.y());
             out.writeInt(player.hp());
@@ -220,6 +233,10 @@ public final class SaveManager {
             out.writeInt(Inventory.ARMOR_SIZE);
             for (int i = 0; i < Inventory.ARMOR_SIZE; i++) {
                 out.writeByte(inv.armorItemId(i));
+            }
+            out.writeInt(Inventory.ACCESSORY_SIZE);
+            for (int i = 0; i < Inventory.ACCESSORY_SIZE; i++) {
+                out.writeByte(inv.accessoryItemId(i));
             }
         }
         Files.move(tmp, dir.resolve(PLAYER_FILE), StandardCopyOption.REPLACE_EXISTING);

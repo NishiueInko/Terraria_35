@@ -5,6 +5,8 @@ import java.awt.image.BufferedImage;
 import world.Lootable;
 import world.block.*;
 import world.entity.Projectile;
+import world.item.Accessory.AccessoryItem;
+import world.item.Accessory.GrapplingHookItem;
 import world.item.Armor.ArmorItem;
 import world.item.Armor.ArmorSlot;
 import world.item.Axe.AxeItem;
@@ -23,7 +25,7 @@ import world.wall.StoneWall;
 
 /** Đại diện Flyweight gốc cho vật phẩm, công cụ, vũ khí và vật liệu đặt lưới. */
 public abstract class Item implements Usable {
-    /** Bảng tra tĩnh theo chỉ số vật phẩm (0..54). */
+    /** Bảng tra tĩnh theo chỉ số vật phẩm (0..59). */
     private static final Item[] REGISTRY = {
         null,
         new PickaxeItem(),
@@ -79,7 +81,12 @@ public abstract class Item implements Usable {
         new ArmorItem(Lootable.ITEM_GOLD_LEGGINGS, ArmorSlot.LEGGINGS, 4),
         new ArmorItem(Lootable.ITEM_SHADOW_HELMET, ArmorSlot.HELMET, 6),
         new ArmorItem(Lootable.ITEM_SHADOW_CHESTPLATE, ArmorSlot.CHESTPLATE, 7),
-        new ArmorItem(Lootable.ITEM_SHADOW_LEGGINGS, ArmorSlot.LEGGINGS, 6)
+        new ArmorItem(Lootable.ITEM_SHADOW_LEGGINGS, ArmorSlot.LEGGINGS, 6),
+        new AccessoryItem(Lootable.ITEM_HERMES_BOOTS),
+        new AccessoryItem(Lootable.ITEM_CLOUD_IN_BOTTLE),
+        new AccessoryItem(Lootable.ITEM_SHINY_RED_BALLOON),
+        new AccessoryItem(Lootable.ITEM_BAND_OF_REGEN),
+        new GrapplingHookItem()
     };
 
     private final byte id;

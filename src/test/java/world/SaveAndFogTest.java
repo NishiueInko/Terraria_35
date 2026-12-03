@@ -90,6 +90,18 @@ public final class SaveAndFogTest {
             Files.write(tempDir.resolve("world.dat"), new byte[] {1, 2, 3, 4});
             assert !SaveManager.load(tempDir, loadedWorld, loadedPlayer);
             assert loadedWorld.time().ticks() == 5123;
+
+            // Lưu và tải lại thế giới vừa tạo mới (regenerate) phải giữ nguyên hạt giống và mặt đất surfaceY.
+            World regenWorld = new World();
+            regenWorld.regenerate();
+            Player regenPlayer = new Player(regenWorld);
+            int expectedSpawnSurface = regenWorld.surfaceY(World.WIDTH / 2);
+            assert SaveManager.save(tempDir, regenWorld, regenPlayer);
+            World restoredRegen = new World();
+            Player restoredRegenPlayer = new Player(restoredRegen);
+            assert SaveManager.load(tempDir, restoredRegen, restoredRegenPlayer);
+            assert restoredRegen.rngSeed() == regenWorld.rngSeed();
+            assert restoredRegen.surfaceY(World.WIDTH / 2) == expectedSpawnSurface;
         } finally {
             try (var stream = Files.walk(tempDir)) {
                 stream.sorted((a, b) -> b.compareTo(a)).forEach(p -> {

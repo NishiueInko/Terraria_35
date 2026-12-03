@@ -14,10 +14,12 @@ public abstract class ConsumableItem extends Item {
     /** Áp dụng hiệu ứng tiêu hao; chỉ trừ 1 đơn vị nếu hiệu ứng thực sự xảy ra. */
     @Override
     public final boolean use(World world, Player player, int tx, int ty, boolean inReach) {
+        int hpBefore = player.hp();
         if (!consumeEffect(player)) {
             return false;
         }
         player.consumeSelectedOne();
+        if (player.hp() > hpBefore) world.notifyPlayerHealed(player, player.hp() - hpBefore);
         return true;
     }
 

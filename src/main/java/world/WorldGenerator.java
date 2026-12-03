@@ -1,31 +1,44 @@
 package world;
 
+import java.util.Arrays;
 import world.block.AirBlock;
 import world.block.DirtBlock;
 import world.block.GrassBlock;
 import world.block.OreBlock;
 import world.block.StoneBlock;
 import world.block.TreeTrunkBlock;
+import world.wall.AirWall;
 import world.wall.DirtWall;
 import world.wall.StoneWall;
 
-/** Bộ sinh địa hình xác định: mặt cỏ, hang động ngầm, quặng phân tầng và cây gỗ. */
+/** Bộ sinh địa hình theo hạt giống: mặt cỏ, hang động ngầm, quặng phân tầng và cây gỗ. */
 final class WorldGenerator {
     private static final int[] ENTRANCE_OFFSETS = {-55, 45, 110};
-    private long seed = 0x517cc1b727220a95L;
+    private static final long DEFAULT_GEN_SEED = 0x517cc1b727220a95L;
+    private long seed;
+    private final boolean useDefaultLayout;
 
-    /** Sinh toàn bộ lưới khối và tường nền một lần lúc khởi tạo thế giới. */
+    private WorldGenerator(long worldSeed) {
+        this.useDefaultLayout = worldSeed == World.DEFAULT_SEED;
+        long s = useDefaultLayout ? DEFAULT_GEN_SEED : (worldSeed ^ DEFAULT_GEN_SEED);
+        this.seed = s == 0L ? DEFAULT_GEN_SEED : s;
+    }
+
+    /** Sinh toàn bộ lưới khối và tường nền từ hạt giống của thế giới. */
     static void generate(byte[] tiles, byte[] walls, World world) {
-        new WorldGenerator().run(tiles, walls, world);
+        new WorldGenerator(world.rngSeed()).run(tiles, walls, world);
     }
 
     private void run(byte[] tiles, byte[] walls, World world) {
         int w = World.WIDTH, h = World.HEIGHT;
+        Arrays.fill(tiles, AirBlock.ID);
+        Arrays.fill(walls, AirWall.ID);
+        double depthPhase = useDefaultLayout ? 1.2 : nextInt(628) / 100.0;
         int[] surface = new int[w];
         for (int x = 0; x < w; x++) {
             int s = world.surfaceY(x);
             surface[x] = s;
-            int depth = 4 + (int) (2 + 1.9 * Math.sin(x * 0.081 + 1.2));
+            int depth = 4 + (int) (2 + 1.9 * Math.sin(x * 0.081 + depthPhase));
             tiles[s * w + x] = GrassBlock.ID;
             for (int y = s + 1; y < h; y++) {
                 boolean dirt = y <= s + depth;
@@ -85,8 +98,12 @@ final class WorldGenerator {
             }
         }
         for (int offset : ENTRANCE_OFFSETS) {
-            int startX = spawnX + offset;
-            int dir = offset < 0 ? -1 : 1;
+            int shifted = useDefaultLayout ? offset : offset + nextInt(41) - 20;
+            int startX = Math.max(16, Math.min(w - 17, spawnX + shifted));
+            if (Math.abs(startX - spawnX) < 16) {
+                startX = spawnX + (shifted < 0 ? -16 : 16);
+            }
+            int dir = shifted < 0 ? -1 : 1;
             int startY = surface[startX];
             for (int step = 0; step < 16; step++) {
                 int cx = startX + dir * (step / 2);

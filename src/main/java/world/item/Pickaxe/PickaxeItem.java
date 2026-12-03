@@ -20,6 +20,6 @@ public final class PickaxeItem extends ToolItem {
     /** Đào khối tại ô mục tiêu theo sức mạnh và loại công cụ PICKAXE. */
     @Override
     protected boolean applyTool(World world, int tx, int ty) {
-        return world.mineBlock(tx, ty, power(), toolType());
+        return world.hitBlock(tx, ty, power(), toolType());
     }
 }

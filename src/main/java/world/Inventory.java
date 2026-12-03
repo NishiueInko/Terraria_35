@@ -1,18 +1,20 @@
 package world;
 
 import world.entity.Player;
+import world.item.Accessory.AccessoryItem;
 import world.item.Armor.ArmorItem;
 import world.item.Item;
 
-/** Túi đồ, các khe giáp và stack đang được cầm trên con trỏ. */
+/** Túi đồ, các khe trang bị và stack đang được cầm trên con trỏ. */
 public final class Inventory {
     /** Số ô hàng Hotbar và tổng số ô túi, tính cả Hotbar. */
     public static final int HOTBAR_SIZE = 9, BAG_SIZE = 36;
     /** Số khe giáp dành cho đầu, thân và chân. */
-    public static final int ARMOR_SIZE = 3;
+    public static final int ARMOR_SIZE = 3, ACCESSORY_SIZE = 3;
 
     private final ItemContainer bag = new ItemContainer(BAG_SIZE);
     private final byte[] armorIds = new byte[ARMOR_SIZE];
+    private final byte[] accessoryIds = new byte[ACCESSORY_SIZE];
     private byte cursorId;
     private int cursorCount;
 
@@ -31,11 +33,59 @@ public final class Inventory {
     /** Kiểm tra con trỏ đang cầm vật phẩm. */
     public boolean hasCursorItem() { return cursorCount > 0; }
 
+    /** Xóa sạch vật phẩm đang cầm trên con trỏ. */
+    public void clearCursor() {
+        cursorId = Lootable.ITEM_NONE;
+        cursorCount = 0;
+    }
+
     /** Chỉ gán giáp khớp khe hoặc xóa khe. */
     public void setArmorSlot(int slot, byte id) {
         if (slot >= 0 && slot < ARMOR_SIZE && (id == Lootable.ITEM_NONE || matchesArmorSlot(slot, id))) {
             armorIds[slot] = id;
         }
+    }
+
+    public byte accessoryItemId(int slot) { return accessoryIds[slot]; }
+
+    public boolean hasAccessory(byte id) {
+        return id != Lootable.ITEM_NONE && hasAccessoryInOtherSlot(id, -1);
+    }
+
+    private boolean hasAccessoryInOtherSlot(byte id, int slot) {
+        for (int i = 0; i < ACCESSORY_SIZE; i++) {
+            if (i != slot && accessoryIds[i] == id) return true;
+        }
+        return false;
+    }
+
+    public void setAccessorySlot(int slot, byte id) {
+        if (slot >= 0 && slot < ACCESSORY_SIZE && (id == Lootable.ITEM_NONE
+            || (Item.getById(id) instanceof AccessoryItem && !hasAccessoryInOtherSlot(id, slot)))) {
+            accessoryIds[slot] = id;
+        }
+    }
+
+    public boolean leftClickAccessory(int slot) {
+        if (slot < 0 || slot >= ACCESSORY_SIZE) return false;
+        byte current = accessoryIds[slot];
+        if (hasCursorItem()) {
+            if (cursorCount != 1 || !(Item.getById(cursorId) instanceof AccessoryItem)
+                || hasAccessoryInOtherSlot(cursorId, slot)) return false;
+        } else if (current == Lootable.ITEM_NONE) {
+            return false;
+        }
+        accessoryIds[slot] = cursorId;
+        setCursor(current, current == Lootable.ITEM_NONE ? 0 : 1);
+        return true;
+    }
+
+    public boolean shiftClickAccessory(int slot) {
+        if (slot < 0 || slot >= ACCESSORY_SIZE) return false;
+        byte id = accessoryIds[slot];
+        if (id == Lootable.ITEM_NONE || bag.deposit(id, 1, 1) != 0) return false;
+        accessoryIds[slot] = Lootable.ITEM_NONE;
+        return true;
     }
 
     /** Cộng điểm phòng thủ của các món giáp đang mặc. */
@@ -98,18 +148,29 @@ public final class Inventory {
         return true;
     }
 
-    /** Mặc nhanh giáp, đưa món đang mặc về ô nguồn. */
+    /** Mặc nhanh giáp hoặc phụ kiện, đưa món đang mặc về ô nguồn. */
     public boolean shiftClickBag(int slot) {
         if (slot < 0 || slot >= BAG_SIZE || bag.count(slot) != 1) {
             return false;
         }
         byte id = bag.itemId(slot);
-        if (!(Item.getById(id) instanceof ArmorItem armor)) {
-            return false;
+        Item item = Item.getById(id);
+        if (item instanceof ArmorItem armor) {
+            int armorSlot = armor.slot().index();
+            bag.setSlot(slot, armorIds[armorSlot], 1);
+            armorIds[armorSlot] = id;
+            return true;
         }
-        int armorSlot = armor.slot().index();
-        bag.setSlot(slot, armorIds[armorSlot], 1);
-        armorIds[armorSlot] = id;
+        if (!(item instanceof AccessoryItem) || hasAccessory(id)) return false;
+        int target = 0;
+        for (int i = 0; i < ACCESSORY_SIZE; i++) {
+            if (accessoryIds[i] == Lootable.ITEM_NONE) {
+                target = i;
+                break;
+            }
+        }
+        bag.setSlot(slot, accessoryIds[target], 1);
+        accessoryIds[target] = id;
         return true;
     }
 

@@ -19,6 +19,7 @@ public final class InputHandler extends MouseAdapter implements KeyListener, Foc
     private int mouseX = -1, mouseY = -1, selectedSlot;
     private int leftPressX, leftPressY, leftReleaseX, leftReleaseY, rightPressX, rightPressY, wheelDelta;
     private boolean left, leftPressed, leftClicked, leftReleased, shiftAtLeftPress, rightClicked, escapePressed;
+    private boolean hookPressed;
     private boolean craftOpen, inventoryOpen, mapOpen;
 
     /** Tạo vùng lưu trạng thái độc lập cho mỗi cửa sổ. */
@@ -42,6 +43,8 @@ public final class InputHandler extends MouseAdapter implements KeyListener, Foc
             mapOpen = !mapOpen;
         } else if (code == KeyEvent.VK_ESCAPE && !wasDown) {
             escapePressed = true;
+        } else if (code == KeyEvent.VK_F && !wasDown) {
+            hookPressed = true;
         }
     }
 
@@ -218,9 +221,16 @@ public final class InputHandler extends MouseAdapter implements KeyListener, Foc
         }
     }
 
+    public synchronized boolean consumeHookPress() {
+        boolean pressed = hookPressed;
+        hookPressed = false;
+        return pressed;
+    }
+
     /** Xóa trạng thái điều khiển để tránh kẹt phím khi mất tiêu điểm. */
     public synchronized void clear() {
         Arrays.fill(keys, false);
+        hookPressed = false;
         left = false;
         leftPressed = false;
         leftClicked = false;
