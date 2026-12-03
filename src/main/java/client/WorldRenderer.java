@@ -58,12 +58,15 @@ public final class WorldRenderer {
     private static final String[] VOLUME_LABELS = {"Nhạc", "SFX"};
     private static final String PAUSE_TITLE = "TẠM DỪNG";
     private static final String SAVED_NOTICE = "Đã lưu!";
+    private static final String FULLSCREEN_OFF = "Toàn màn hình: Tắt";
+    private static final String FULLSCREEN_ON = "Toàn màn hình: Bật";
     private static final String HP_LABEL = "HP";
-    private static final String UI_HINT = "[E] Túi  [C] Chế tạo  [M] Bản đồ  [F] Móc neo";
+    private static final String UI_HINT = "[E] Túi  [C] Chế tạo  [M] Bản đồ  [F] Móc neo  [F11] Toàn màn hình";
     /** Tọa độ nút Main Menu, Pause Menu và hai thanh âm lượng căn giữa cửa sổ 1280×720. */
     private static final int BTN_X = 510, BTN_W = 260, BTN_H = 48, BTN_STEP = 64;
     private static final int MENU_Y = 340, PAUSE_Y = 280;
     private static final int SLIDER_Y = PAUSE_Y + PAUSE_LABELS.length * BTN_STEP + 18, SLIDER_STEP = 40;
+    private static final int PAUSE_FS_Y = SLIDER_Y + VOLUME_LABELS.length * SLIDER_STEP + 38;
     private static final int TRACK_X = BTN_X + 54, TRACK_W = 160, TRACK_H = 12;
     private static final String CRAFT_TITLE = "Chế tạo [C]";
     private static final String CHEST_TITLE = "Rương [ESC]";
@@ -161,8 +164,13 @@ public final class WorldRenderer {
         }
     }
 
-    /** Vẽ màn hình Main Menu với nền trời/núi, Logo.png và 3 nút điều khiển (Zero-GC). */
+    /** Vẽ màn hình Main Menu với nền trời/núi, Logo.png và 4 nút điều khiển (Zero-GC). */
     public void renderMenu(Graphics2D g, World world, boolean hasSave, int mouseX, int mouseY) {
+        renderMenu(g, world, hasSave, mouseX, mouseY, false);
+    }
+
+    /** Vẽ màn hình Main Menu với nền trời/núi, Logo.png, 3 nút chính và nút toàn màn hình (Zero-GC). */
+    public void renderMenu(Graphics2D g, World world, boolean hasSave, int mouseX, int mouseY, boolean fullscreen) {
         g.setRenderingHint(RenderingHints.KEY_INTERPOLATION, RenderingHints.VALUE_INTERPOLATION_NEAREST_NEIGHBOR);
         drawBackground(g, world, 0);
         g.setColor(OVERLAY_BG);
@@ -176,16 +184,24 @@ public final class WorldRenderer {
             boolean enabled = i != 0 || hasSave;
             drawMenuButton(g, BTN_X, MENU_Y + i * BTN_STEP, MENU_LABELS[i], enabled, enabled && i == hovered);
         }
+        drawMenuButton(g, BTN_X, MENU_Y + MENU_LABELS.length * BTN_STEP,
+            fullscreen ? FULLSCREEN_ON : FULLSCREEN_OFF, true, hovered == MENU_LABELS.length);
     }
 
     /** Vẽ lớp phủ Pause Menu đè lên khung hình đang tạm dừng (giữ tương thích cho bài test cũ). */
     public void renderPause(Graphics2D g, int mouseX, int mouseY, int saveNoticeTicks) {
-        renderPause(g, mouseX, mouseY, saveNoticeTicks, 1f, 1f);
+        renderPause(g, mouseX, mouseY, saveNoticeTicks, 1f, 1f, false);
     }
 
     /** Vẽ lớp phủ Pause Menu cùng thanh chỉnh âm lượng Music và SFX (Zero-GC). */
     public void renderPause(Graphics2D g, int mouseX, int mouseY, int saveNoticeTicks,
             float musicVolume, float sfxVolume) {
+        renderPause(g, mouseX, mouseY, saveNoticeTicks, musicVolume, sfxVolume, false);
+    }
+
+    /** Vẽ lớp phủ Pause Menu cùng thanh chỉnh âm lượng và nút bật/tắt toàn màn hình (Zero-GC). */
+    public void renderPause(Graphics2D g, int mouseX, int mouseY, int saveNoticeTicks,
+            float musicVolume, float sfxVolume, boolean fullscreen) {
         g.setColor(OVERLAY_BG);
         g.fillRect(0, 0, width, height);
         g.setFont(TITLE_FONT);
@@ -203,6 +219,8 @@ public final class WorldRenderer {
             g.setColor(SELECTED);
             g.drawString(SAVED_NOTICE, BTN_X + 92, SLIDER_Y + VOLUME_LABELS.length * SLIDER_STEP + 18);
         }
+        drawMenuButton(g, BTN_X, PAUSE_FS_Y, fullscreen ? FULLSCREEN_ON : FULLSCREEN_OFF,
+            true, isPauseFullscreenButton(mouseX, mouseY));
     }
 
     /** Trả chỉ số thanh âm lượng Pause Menu (0=Nhạc, 1=SFX) hoặc -1. */
@@ -245,14 +263,19 @@ public final class WorldRenderer {
         g.drawString("%", TRACK_X + TRACK_W + 34, y + 10);
     }
 
-    /** Trả chỉ số nút Main Menu (0=Tiếp tục, 1=Thế giới mới, 2=Thoát) hoặc -1. */
+    /** Trả chỉ số nút Main Menu (0=Tiếp tục, 1=Thế giới mới, 2=Thoát, 3=Toàn màn hình) hoặc -1. */
     public static int menuButtonAt(int mx, int my) {
-        return buttonAt(mx, my, MENU_Y, MENU_LABELS.length);
+        return buttonAt(mx, my, MENU_Y, MENU_LABELS.length + 1);
     }
 
     /** Trả chỉ số nút Pause Menu (0=Tiếp tục, 1=Lưu game, 2=Về Menu) hoặc -1. */
     public static int pauseButtonAt(int mx, int my) {
         return buttonAt(mx, my, PAUSE_Y, PAUSE_LABELS.length);
+    }
+
+    /** Kiểm tra con trỏ có nằm trên nút bật/tắt toàn màn hình trong Pause Menu. */
+    public static boolean isPauseFullscreenButton(int mx, int my) {
+        return contains(mx, my, BTN_X, PAUSE_FS_Y, BTN_W, BTN_H);
     }
 
     private static int buttonAt(int mx, int my, int startY, int count) {

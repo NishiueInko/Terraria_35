@@ -19,7 +19,7 @@ public final class InputHandler extends MouseAdapter implements KeyListener, Foc
     private int mouseX = -1, mouseY = -1, selectedSlot;
     private int leftPressX, leftPressY, leftReleaseX, leftReleaseY, rightPressX, rightPressY, wheelDelta;
     private boolean left, leftPressed, leftClicked, leftReleased, shiftAtLeftPress, rightClicked, escapePressed;
-    private boolean hookPressed;
+    private boolean hookPressed, fullscreenTogglePressed;
     private boolean craftOpen, inventoryOpen, mapOpen;
 
     /** Tạo vùng lưu trạng thái độc lập cho mỗi cửa sổ. */
@@ -45,6 +45,8 @@ public final class InputHandler extends MouseAdapter implements KeyListener, Foc
             escapePressed = true;
         } else if (code == KeyEvent.VK_F && !wasDown) {
             hookPressed = true;
+        } else if ((code == KeyEvent.VK_F11 || (code == KeyEvent.VK_ENTER && event.isAltDown())) && !wasDown) {
+            fullscreenTogglePressed = true;
         }
     }
 
@@ -227,10 +229,18 @@ public final class InputHandler extends MouseAdapter implements KeyListener, Foc
         return pressed;
     }
 
+    /** Tiêu thụ một lần nhấn phím F11 hoặc Alt+Enter để bật/tắt toàn màn hình. */
+    public synchronized boolean consumeFullscreenToggle() {
+        boolean pressed = fullscreenTogglePressed;
+        fullscreenTogglePressed = false;
+        return pressed;
+    }
+
     /** Xóa trạng thái điều khiển để tránh kẹt phím khi mất tiêu điểm. */
     public synchronized void clear() {
         Arrays.fill(keys, false);
         hookPressed = false;
+        fullscreenTogglePressed = false;
         left = false;
         leftPressed = false;
         leftClicked = false;

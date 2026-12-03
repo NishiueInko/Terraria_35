@@ -9,10 +9,15 @@ import client.Minimap;
 import client.VisualEffects;
 import client.WorldRenderer;
 import java.awt.Canvas;
+import java.awt.Color;
 import java.awt.Dimension;
+import java.awt.EventQueue;
 import java.awt.Graphics2D;
+import java.awt.GraphicsConfiguration;
+import java.awt.Rectangle;
 import java.awt.Toolkit;
 import java.awt.image.BufferStrategy;
+import java.lang.reflect.InvocationTargetException;
 import java.util.concurrent.locks.LockSupport;
 import javax.swing.JFrame;
 import javax.swing.Timer;
@@ -67,6 +72,8 @@ public final class GameEngine extends Canvas {
     private int craftScroll, activeChestIndex = -1, dragSlot = -1, activeSlider = -1, saveNoticeTicks;
     private float musicVolume = 1f, sfxVolume = 1f;
     private int lastMouseX = -1, lastMouseY = -1;
+    private boolean fullscreen, appliedFullscreen;
+    private transient Rectangle windowedBounds;
     private volatile boolean running = true;
     private volatile long frameStats = -1;
 
@@ -165,8 +172,23 @@ public final class GameEngine extends Canvas {
         running = false;
     }
 
+    /** Cho biết game có đang ở chế độ toàn màn hình hay không. */
+    public boolean isFullscreen() {
+        return fullscreen;
+    }
+
+    /** Đảo trạng thái toàn màn hình; khung hình sẽ áp dụng ở vòng lặp chính. */
+    public void toggleFullscreen() {
+        fullscreen = !fullscreen;
+    }
+
     /** Cập nhật theo trạng thái MENU, PAUSED hoặc PLAYING. */
     private void update() {
+        synchronized (input) {
+            if (input.consumeFullscreenToggle()) {
+                toggleFullscreen();
+            }
+        }
         if (state == GameState.MENU) {
             updateMenu();
             return;
@@ -198,8 +220,8 @@ public final class GameEngine extends Canvas {
                 input.setMapOpen(false);
                 playSfx(AudioManager.Sfx.UI_CLICK);
             }
-            lastMouseX = input.mouseX();
-            lastMouseY = input.mouseY();
+            lastMouseX = toLogicalX(input.mouseX());
+            lastMouseY = toLogicalY(input.mouseY());
             if (isInView(lastMouseX, lastMouseY)) {
                 player.setAim(lastMouseX + camera.x(), lastMouseY + camera.y());
             }
@@ -211,12 +233,12 @@ public final class GameEngine extends Canvas {
             inventoryOpen = input.isInventoryOpen();
             craftOpen = input.isCraftOpen();
             mapOpen = input.isMapOpen();
-            pressX = input.leftPressX();
-            pressY = input.leftPressY();
-            releaseX = input.leftReleaseX();
-            releaseY = input.leftReleaseY();
-            rightX = input.rightPressX();
-            rightY = input.rightPressY();
+            pressX = toLogicalX(input.leftPressX());
+            pressY = toLogicalY(input.leftPressY());
+            releaseX = toLogicalX(input.leftReleaseX());
+            releaseY = toLogicalY(input.leftReleaseY());
+            rightX = toLogicalX(input.rightPressX());
+            rightY = toLogicalY(input.rightPressY());
             shift = input.shiftAtLeftPress();
             wheel = input.consumeWheelDelta();
         }
@@ -332,22 +354,22 @@ public final class GameEngine extends Canvas {
         updateMusicTrack();
     }
 
-    /** Xử lý click 3 nút Main Menu: Tiếp tục, Thế giới mới, Thoát. */
+    /** Xử lý click 4 nút Main Menu: Tiếp tục, Thế giới mới, Thoát, Toàn màn hình. */
     private void updateMenu() {
         if (audio != null) audio.setMusicTrack(MusicTrack.MENU);
         boolean clicked;
         int px, py;
         synchronized (input) {
-            lastMouseX = input.mouseX();
-            lastMouseY = input.mouseY();
+            lastMouseX = toLogicalX(input.mouseX());
+            lastMouseY = toLogicalY(input.mouseY());
             clicked = input.consumeLeftClick();
             input.consumeLeftRelease();
             input.consumeRightClick();
             input.consumeEscape();
             input.consumeWheelDelta();
             input.useItem();
-            px = input.leftPressX();
-            py = input.leftPressY();
+            px = toLogicalX(input.leftPressX());
+            py = toLogicalY(input.leftPressY());
         }
         if (!clicked) {
             return;
@@ -364,10 +386,13 @@ public final class GameEngine extends Canvas {
         } else if (btn == 2) {
             playSfx(AudioManager.Sfx.UI_CLICK);
             stop();
+        } else if (btn == 3) {
+            playSfx(AudioManager.Sfx.UI_CLICK);
+            toggleFullscreen();
         }
     }
 
-    /** Xử lý Pause Menu: ESC, 3 nút điều khiển và 2 thanh chỉnh âm lượng Music/SFX. */
+    /** Xử lý Pause Menu: ESC, 3 nút điều khiển, 2 thanh chỉnh âm lượng và nút toàn màn hình. */
     private void updatePause() {
         if (saveNoticeTicks > 0) {
             saveNoticeTicks--;
@@ -375,16 +400,16 @@ public final class GameEngine extends Canvas {
         boolean clicked, released, leftDown, esc;
         int px, py;
         synchronized (input) {
-            lastMouseX = input.mouseX();
-            lastMouseY = input.mouseY();
+            lastMouseX = toLogicalX(input.mouseX());
+            lastMouseY = toLogicalY(input.mouseY());
             clicked = input.consumeLeftClick();
             released = input.consumeLeftRelease();
             input.consumeRightClick();
             esc = input.consumeEscape();
             input.consumeWheelDelta();
             leftDown = input.useItem();
-            px = input.leftPressX();
-            py = input.leftPressY();
+            px = toLogicalX(input.leftPressX());
+            py = toLogicalY(input.leftPressY());
         }
         if (esc) {
             activeSlider = -1;
@@ -397,6 +422,10 @@ public final class GameEngine extends Canvas {
             if (slider >= 0) {
                 activeSlider = slider;
                 applySliderVolume(slider, WorldRenderer.pauseSliderValue(px));
+            } else if (WorldRenderer.isPauseFullscreenButton(px, py)) {
+                activeSlider = -1;
+                playSfx(AudioManager.Sfx.UI_CLICK);
+                toggleFullscreen();
             } else {
                 int btn = WorldRenderer.pauseButtonAt(px, py);
                 if (btn == 0) {
@@ -638,6 +667,26 @@ public final class GameEngine extends Canvas {
         return (int) Math.floor((coordinate + cameraOffset) / World.TILE_SIZE);
     }
 
+    /** Đổi hoành độ chuột trên Canvas sang hệ tọa độ logic 1280×720. */
+    private int toLogicalX(int rawX) {
+        if (rawX < 0) return -1;
+        int cw = getWidth(), ch = getHeight();
+        if (cw <= 0 || ch <= 0 || (cw == WIDTH && ch == HEIGHT)) return rawX;
+        double scale = Math.min(cw / (double) WIDTH, ch / (double) HEIGHT);
+        double offsetX = (cw - WIDTH * scale) * 0.5;
+        return (int) Math.floor((rawX - offsetX) / scale);
+    }
+
+    /** Đổi tung độ chuột trên Canvas sang hệ tọa độ logic 1280×720. */
+    private int toLogicalY(int rawY) {
+        if (rawY < 0) return -1;
+        int cw = getWidth(), ch = getHeight();
+        if (cw <= 0 || ch <= 0 || (cw == WIDTH && ch == HEIGHT)) return rawY;
+        double scale = Math.min(cw / (double) WIDTH, ch / (double) HEIGHT);
+        double offsetY = (ch - HEIGHT * scale) * 0.5;
+        return (int) Math.floor((rawY - offsetY) / scale);
+    }
+
     /** Kiểm tra con trỏ còn nằm trong Canvas. */
     private static boolean isInView(int x, int y) {
         return x >= 0 && x < WIDTH && y >= 0 && y < HEIGHT;
@@ -654,14 +703,25 @@ public final class GameEngine extends Canvas {
     private boolean render(BufferStrategy buffers) {
         Graphics2D g = (Graphics2D) buffers.getDrawGraphics();
         try {
+            int cw = getWidth(), ch = getHeight();
+            if (cw > 0 && ch > 0 && (cw != WIDTH || ch != HEIGHT)) {
+                g.setColor(Color.BLACK);
+                g.fillRect(0, 0, cw, ch);
+                double scale = Math.min(cw / (double) WIDTH, ch / (double) HEIGHT);
+                double offsetX = (cw - WIDTH * scale) * 0.5;
+                double offsetY = (ch - HEIGHT * scale) * 0.5;
+                g.translate(offsetX, offsetY);
+                g.scale(scale, scale);
+                g.setClip(0, 0, WIDTH, HEIGHT);
+            }
             if (state == GameState.MENU) {
-                renderer.renderMenu(g, world, hasSave, lastMouseX, lastMouseY);
+                renderer.renderMenu(g, world, hasSave, lastMouseX, lastMouseY, fullscreen);
             } else {
                 renderer.render(g, world, player, camera, targetX, targetY, showTarget, inventoryOpen,
                     craftOpen, craftScroll, activeChestIndex, lastMouseX, lastMouseY, minimap,
                     state == GameState.PLAYING && mapOpen, effects);
                 if (state == GameState.PAUSED) {
-                    renderer.renderPause(g, lastMouseX, lastMouseY, saveNoticeTicks, musicVolume, sfxVolume);
+                    renderer.renderPause(g, lastMouseX, lastMouseY, saveNoticeTicks, musicVolume, sfxVolume, fullscreen);
                 }
             }
         } finally {
@@ -673,6 +733,49 @@ public final class GameEngine extends Canvas {
         buffers.show();
         Toolkit.getDefaultToolkit().sync();
         return !buffers.contentsLost();
+    }
+
+    /** Chuyển đổi JFrame giữa chế độ cửa sổ và toàn màn hình không viền trên EDT. */
+    private boolean applyFullscreen(JFrame frame, boolean enable) {
+        if (frame == null) {
+            return true;
+        }
+        try {
+            EventQueue.invokeAndWait(() -> {
+                if (enable) {
+                    windowedBounds = frame.getBounds();
+                    GraphicsConfiguration gc = frame.getGraphicsConfiguration();
+                    Rectangle screenBounds = gc != null
+                        ? gc.getBounds()
+                        : new Rectangle(Toolkit.getDefaultToolkit().getScreenSize());
+                    frame.dispose();
+                    frame.setUndecorated(true);
+                    frame.setExtendedState(JFrame.NORMAL);
+                    frame.setBounds(screenBounds);
+                    frame.setVisible(true);
+                } else {
+                    frame.dispose();
+                    frame.setUndecorated(false);
+                    frame.setExtendedState(JFrame.NORMAL);
+                    setPreferredSize(new Dimension(WIDTH, HEIGHT));
+                    frame.pack();
+                    if (windowedBounds != null) {
+                        frame.setLocation(windowedBounds.x, windowedBounds.y);
+                    } else {
+                        frame.setLocationRelativeTo(null);
+                    }
+                    frame.setVisible(true);
+                }
+                createBufferStrategy(3);
+                requestFocusInWindow();
+            });
+            return true;
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            return false;
+        } catch (InvocationTargetException e) {
+            return false;
+        }
     }
 
     /** Chạy ngoài EDT sau khi JFrame đã tạo bộ đệm và hiển thị. */
@@ -701,6 +804,23 @@ public final class GameEngine extends Canvas {
                     update();
                     accumulator -= STEP;
                     updates++;
+                }
+                if (appliedFullscreen != fullscreen && running) {
+                    buffers.dispose();
+                    if (applyFullscreen(frame, fullscreen)) {
+                        appliedFullscreen = fullscreen;
+                    } else {
+                        fullscreen = appliedFullscreen;
+                    }
+                    buffers = getBufferStrategy();
+                    if (buffers == null) {
+                        createBufferStrategy(3);
+                        buffers = getBufferStrategy();
+                    }
+                    input.clear();
+                    previous = System.nanoTime();
+                    accumulator = 0;
+                    nextRender = previous;
                 }
                 if (now >= nextRender && running) {
                     if (render(buffers)) {
